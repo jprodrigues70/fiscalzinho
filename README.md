@@ -73,7 +73,7 @@ Para experimentar com dados fictícios, defina `$env:VITE_USE_MOCK_GITLAB = 'tru
 
 ## Configuração
 
-Em **Configurações → Conexões GitLab**, cadastre uma conexão por URL base, cada uma com seu token pessoal de escopo `read_api`. Separe vários IDs de projetos ou grupos por vírgula em cada conexão. Os filtros incluem os subgrupos. Com os campos vazios, o Fiscalzinho consulta todos os projetos acessíveis naquela instância. Os tokens ficam no cofre de credenciais do sistema.
+Em **Configurações → Conexões**, cadastre uma conexão GitLab por URL base, cada uma com seu token pessoal de escopo `read_api`. Nos campos **Projetos** e **Grupos**, cole as URLs das páginas iniciais ou informe os IDs numéricos. Separe as entradas por vírgulas. Os filtros de grupo incluem os subgrupos. Com os campos vazios, o Fiscalzinho consulta todos os projetos acessíveis naquela instância. Os tokens ficam no cofre de credenciais do sistema.
 
 O painel reúne as pendências de todas as conexões e permite filtrar por instância. A configuração de uma única instância continua disponível após atualizar.
 

@@ -4,7 +4,7 @@ import { notificationEnabled, notificationGroups, type NotificationEvent, type N
 import { message, mock } from '../hooks/usePolling'
 import { defaultReviewTemplate } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
-import { defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseIds,
+import { defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseGitLabScope,
   parsePollingSeconds, saveSettings, type GitLabConnection, type Settings } from '../storage/settings'
 import { ErrorNotice } from './ErrorNotice'
 
@@ -91,31 +91,37 @@ export function SettingsForm({ settings, onSave, onCancel }: {
       errorPage = 'connections'
       const tokens: [string, string][] = []
       const bases = new Set<string>()
-      const connections = drafts.map(draft => {
+      const pendingConnections = drafts.map(draft => {
         const base = normalizeBase(draft.base)
-        if (bases.has(base)) throw new Error('A conexão ' + base + ' já está na lista. Reúna os IDs nessa conexão.')
+        if (bases.has(base)) throw new Error('A conexão ' + base + ' já está na lista. Reúna os filtros nessa conexão.')
         bases.add(base)
         const token = mock ? '' : draft.token.trim()
         if (!mock && !token && !savedBases.has(base)) throw new Error('Informe um token pessoal para ' + base + '.')
         if (token) tokens.push([base, token])
-        return { base, projectIds: parseIds(draft.projects), groupIds: parseIds(draft.groups) }
+        return { connection: { ...emptyConnection, base }, token: token || undefined,
+          projects: parseGitLabScope(draft.projects, base), groups: parseGitLabScope(draft.groups, base) }
       })
+      const connections = await Promise.all(pendingConnections.map(async ({ connection, token, projects, groups }) => {
+        try {
+          if (mock && [...projects, ...groups].some(entry => typeof entry === 'string'))
+            throw new Error('Use IDs numéricos no modo de demonstração.')
+          const client = new GitLabClient(connection, token)
+          if (token) await client.getCurrentUser()
+          const [projectIds, groupIds] = await Promise.all([
+            client.resolveScopeIds('projects', projects),
+            client.resolveScopeIds('groups', groups),
+          ])
+          return { ...connection, projectIds, groupIds }
+        } catch (error) {
+          throw new Error(connection.base + ' — ' + message(error))
+        }
+      }))
       const next = {
         connections,
         reviewTemplate: reviewTemplate.trim() || defaultReviewTemplate,
         pollingSeconds: interval,
         notificationEvents,
       }
-      const tokenByBase = new Map(tokens)
-      await Promise.all(connections.map(async connection => {
-        const token = tokenByBase.get(connection.base)
-        if (!token) return
-        try {
-          await new GitLabClient(connection, token).getCurrentUser()
-        } catch (error) {
-          throw new Error(connection.base + ' — ' + message(error))
-        }
-      }))
       await saveSettings(next, tokens)
       onSave(next)
     } catch (error) {
@@ -189,14 +195,27 @@ export function SettingsForm({ settings, onSave, onCancel }: {
           {!mock && <label>Token de acesso pessoal<input type="password" value={draft.token}
             placeholder={savedBases.has(draft.base.trim().replace(/\/+$/, '')) ? 'Em branco mantém o token atual' : 'Escopo read_api'}
             autoComplete="off" onChange={e => updateDraft(draft.id, { token: e.target.value })} /></label>}
-          <div className="field-row connection-scopes">
-            <label>IDs de projetos<input value={draft.projects} placeholder="Ex. 42, 73"
-              onChange={e => updateDraft(draft.id, { projects: e.target.value })} /></label>
-            <label>IDs de grupos<input value={draft.groups} placeholder="Ex. 12, 91"
-              onChange={e => updateDraft(draft.id, { groups: e.target.value })} /></label>
+          <div className="connection-scopes">
+            <label>{mock ? 'Projetos (ID)' : 'Projetos (URL ou ID)'}
+              <input value={draft.projects} aria-describedby={`project-scope-help-${draft.id} scope-help-${draft.id}`}
+                onChange={e => updateDraft(draft.id, { projects: e.target.value })} />
+            </label>
+            <p className="hint" id={`project-scope-help-${draft.id}`}>
+              {mock ? 'Exemplo: 42, 73' : 'Exemplo: https://gitlab.com/equipe/projeto, 42'}
+            </p>
+            <label>{mock ? 'Grupos (ID)' : 'Grupos (URL ou ID)'}
+              <input value={draft.groups} aria-describedby={`group-scope-help-${draft.id} scope-help-${draft.id}`}
+                onChange={e => updateDraft(draft.id, { groups: e.target.value })} />
+            </label>
+            <p className="hint" id={`group-scope-help-${draft.id}`}>
+              {mock ? 'Exemplo: 12, 91' : 'Exemplo: https://gitlab.com/equipe, 12'}
+            </p>
+            <p className="hint" id={`scope-help-${draft.id}`}>
+              {mock ? 'Separe os IDs por vírgulas. ' : 'Cole as URLs da instância acima e separe as entradas por vírgulas. Ao salvar, as URLs viram IDs. '}
+              Deixe os dois campos vazios para monitorar todos os projetos acessíveis.
+            </p>
+            {!mock && <p className="hint">Para fechar issues e pedir novas revisões, use um token com escopo <code>api</code>.</p>}
           </div>
-          <p className="hint">Sem IDs, monitora os projetos acessíveis pelo token.</p>
-          {!mock && <p className="hint">Para fechar issues e pedir novas revisões, use um token com escopo <code>api</code>.</p>}
           <button type="button" className="text-button remove-connection"
             aria-label={'Remover conexão ' + (draft.base || index + 1)}
             onClick={() => setDrafts(previous => previous.filter(item => item.id !== draft.id))}>Remover conexão</button>

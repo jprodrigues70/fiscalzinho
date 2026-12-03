@@ -75,9 +75,21 @@ export function normalizeBase(input: string): string {
   return url.origin + url.pathname.replace(/\/+$/, '')
 }
 
-export function parseIds(input: string) {
-  const ids = input.split(/[\s,]+/).filter(Boolean)
-  if (ids.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))))
-    throw new Error('Use IDs numéricos positivos separados por vírgulas.')
-  return [...new Set(ids.map(Number))]
+export function parseGitLabScope(input: string, base: string) {
+  const instance = new URL(base)
+  const prefix = instance.pathname.replace(/\/$/, '') + '/'
+  return [...new Set(input.split(/[\s,]+/).filter(Boolean).map(value => {
+    if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value)
+
+    const invalidScope = 'Informe IDs positivos ou URLs da instância GitLab configurada.'
+    let url: URL
+    try { url = new URL(value) } catch { throw new Error(invalidScope) }
+    if (url.origin !== instance.origin || url.username || url.password || !url.pathname.startsWith(prefix))
+      throw new Error(invalidScope)
+    const path = decodeURIComponent(url.pathname.slice(prefix.length).replace(/\/+$/, ''))
+    if (!path || path.split('/').some(segment => !/^[\w.-]+$/.test(segment) || ['.', '..', '-'].includes(segment))) {
+      throw new Error('Use a URL da página inicial do projeto ou grupo.')
+    }
+    return path
+  }))]
 }

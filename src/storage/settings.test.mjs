@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { combineConnectionActions } from '../rules/connectionActions.ts'
-import { decodeSettings, parsePollingSeconds, pollingDelay } from './settings.ts'
+import { decodeSettings, parseGitLabScope, parsePollingSeconds, pollingDelay } from './settings.ts'
 import { notificationBanner, notificationEnabled, notificationGroups, updateNoticeHistory } from '../domain/notifications.ts'
 
 it('migra uma conexão antiga sem alterar a chave do token nem o modelo do Codex', () => {
@@ -24,6 +24,16 @@ it('mantém os filtros independentes para cada URL base', () => {
     ],
   }
   assert.deepEqual(decodeSettings(JSON.stringify(settings)).connections, settings.connections)
+})
+
+it('aceita URLs e IDs na mesma lista e respeita o caminho base da instância', () => {
+  const base = 'https://gitlab.interno.example/git'
+  assert.deepEqual(parseGitLabScope(`42, ${base}/grupo/subgrupo/projeto/?ref=main, 42`, base),
+    [42, 'grupo/subgrupo/projeto'])
+  assert.deepEqual(parseGitLabScope(`${base}/grupo/subgrupo`, base), ['grupo/subgrupo'])
+  for (const invalid of ['https://gitlab.com/grupo/projeto', `${base}lab/grupo`, `${base}/grupo/projeto/-/issues/1`]) {
+    assert.throws(() => parseGitLabScope(invalid, base))
+  }
 })
 
 it('distingue IDs iguais em instâncias diferentes e prioriza a ação crítica', () => {

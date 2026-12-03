@@ -100,6 +100,14 @@ export class GitLabClient {
   }
 
   getCurrentUser() { return this.get<User>('/user') }
+  async resolveScopeIds(kind: 'projects' | 'groups', entries: (number | string)[]) {
+    const ids = await Promise.all(entries.map(async entry => {
+      if (typeof entry === 'number') return entry
+      const { id } = await this.get<{ id: number }>('/' + kind + '/' + encodeURIComponent(entry))
+      return id
+    }))
+    return [...new Set(ids)]
+  }
   getMergeRequestsForReview(user: User) {
     return this.list<GitLabMR>('/merge_requests?state=opened&scope=all&reviewer_id=' + user.id)
   }
