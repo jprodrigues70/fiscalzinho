@@ -209,6 +209,8 @@ fn main() {
         .manage(reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20)).build().expect("HTTP client"))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(move |app, pressed, event| {
             if pressed != &shortcut || event.state() != ShortcutState::Pressed { return; }
             let was_visible = app.get_webview_window("main").and_then(|window| window.is_visible().ok()).unwrap_or(false);

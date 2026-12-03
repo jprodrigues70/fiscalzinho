@@ -1,5 +1,15 @@
 # Fiscalzinho
 
+## Publicar uma versão para Windows
+
+1. Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`.
+2. Faça o commit dessas mudanças e envie a tag correspondente, como `v0.15.0`.
+3. O workflow **Publicar Fiscalzinho** valida a versão, executa os testes e publica o instalador, sua assinatura e o manifesto no GitHub Releases.
+
+O workflow usa o secret de repositório `TAURI_SIGNING_PRIVATE_KEY` e aceita o secret opcional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Guarde uma cópia segura da chave privada usada na primeira publicação. As instalações existentes verificam as próximas versões com a chave pública já embutida no app.
+
+O Fiscalzinho verifica novas versões ao abrir e a cada hora. O usuário instala pelo botão **Atualizar agora**. Quem usa a versão 0.14.0 ou anterior precisa instalar uma vez pelo [GitHub Releases](https://github.com/jprodrigues70/fiscalzinho/releases/latest).
+
 O Fiscalzinho é um pequeno companheiro de desktop que mostra quando algo no GitLab precisa da sua atenção. O contador expande para uma lista de revisões pendentes, mudanças em seus MRs, pipelines com falha e issues atribuídas com prazo próximo ou vencido.
 
 O painel tem três abas, **Meus MRs**, **MRs de outros** e **Issues**, cada uma com seu próprio contador de ações.

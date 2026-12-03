@@ -1,6 +1,6 @@
 {
   "productName": "Fiscalzinho",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "identifier": "com.fiscalzinho.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,7 +29,15 @@
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; img-src 'self' data: https: http://localhost:* http://127.0.0.1:* http://[::1]:*"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDNTkzMjJEMjEyRUU3MjAKUldRZzV5NGhMVEpabkk3R1l6MTdBTWJuK2w5eU0zMmZEc1g1Um9CUFNLa0NUTXJiRkp1VDRLWnEK",
+      "endpoints": ["https://github.com/jprodrigues70/fiscalzinho/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
+    "createUpdaterArtifacts": true,
     "active": true,
     "targets": [
       "nsis"

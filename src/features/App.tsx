@@ -13,6 +13,7 @@ import { InlinePipeline, type LoadPipeline } from '../components/InlinePipeline'
 import type { ActionItem, ActionSection, ProjectItemRef, Reviewer, SourcedActionItem } from '../domain/actions'
 import type { Pipeline, PipelineJob, PipelineReference } from '../domain/pipeline'
 import { message, mock, usePolling } from '../hooks/usePolling'
+import { useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
 import { mockPipeline } from '../services/gitlab/mock'
@@ -109,6 +110,7 @@ export function App() {
   const { items, last, error, errorDismissed, dismissError, busy, paused, setPause, refresh, dismissClosedIssue,
     trackMerged, history, markNoticeRead, markNoticesRead } = usePolling(settings)
   const unreadNotices = history.filter(notice => !notice.read).length
+  const appUpdate = useAppUpdate(desktop && !import.meta.env.DEV)
   const loadPipeline = useMemo<LoadPipeline>(() => {
     const requests = new Map<string, Promise<Pipeline | null>>()
     const clients = new Map(settings?.connections.map(connection => [connection.base, new GitLabClient(connection)]))
@@ -295,6 +297,11 @@ export function App() {
 
   if (view === 'widget') return <main className={'widget ' + tone}>
     <div className="grip" data-tauri-drag-region title="Arrastar janela"><span /></div>
+    {appUpdate.version && <button type="button" className="widget-update" title="Nova versão disponível"
+      aria-label={'Nova versão disponível: ' + appUpdate.version} onClick={() => {
+        appUpdate.show()
+        setView(connections.length || mock ? 'panel' : 'settings')
+      }}>↑</button>}
     {unreadNotices > 0 && <button type="button" className="widget-unread" title="Abrir notificações"
       aria-label={'Abrir notificações (' + unreadNotices + ' não lidas)'} onClick={() => setView('notifications')} />}
     <button ref={counterButton} className="counter" onClick={() => setView(connections.length || mock ? 'panel' : 'settings')}
@@ -321,9 +328,23 @@ export function App() {
     <header className="window-bar" data-tauri-drag-region>
       <span className="brand-mark" aria-hidden="true" />
       <b data-tauri-drag-region>Fiscalzinho</b>
+      {appUpdate.version && !appUpdate.visible && <button type="button" className="icon update-reopen"
+        title="Nova versão disponível" aria-label="Mostrar atualização" onClick={appUpdate.show}>↑</button>}
       <button className="icon" title="Recolher" aria-label="Recolher" onClick={() => setView(settings || mock ? 'widget' : 'settings')}>−</button>
       <button className="icon close" title="Ocultar" aria-label="Ocultar" onClick={hide}>×</button>
     </header>
+    {appUpdate.visible && <section className="app-update window-feedback" aria-label="Atualização do Fiscalzinho">
+      <div className="app-update-copy">
+        <strong>Nova versão disponível</strong>
+        <span>Fiscalzinho {appUpdate.version}</span>
+      </div>
+      {appUpdate.progress ? <span className="app-update-status" role="status">{appUpdate.progress}</span>
+        : <div className="app-update-actions">
+          <button type="button" onClick={appUpdate.dismiss}>Mais tarde</button>
+          <button type="button" className="primary" onClick={() => void appUpdate.install()}>Atualizar agora</button>
+        </div>}
+      {appUpdate.error && <p role="alert">{appUpdate.error}</p>}
+    </section>}
     {shellError && <ErrorNotice message={shellError} onDismiss={() => setShellError('')} className="window-feedback" />}
     {view === 'panel' && feedback && <div className="success-feedback window-feedback" role="status">
       <span>{feedback}</span><button className="icon" aria-label="Dispensar mensagem" onClick={() => setFeedback('')}>×</button>
