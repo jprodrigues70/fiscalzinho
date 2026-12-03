@@ -1,0 +1,326 @@
+{
+  "version": 2,
+  "character": "Fiscalzinho",
+  "style": "monocle-black-shirt",
+  "format": "rgba-png",
+  "frameSize": {
+    "width": 320,
+    "height": 320
+  },
+  "anchor": {
+    "x": 160,
+    "y": 310
+  },
+  "atlas": {
+    "file": "spritesheet.png",
+    "width": 1280,
+    "height": 1280,
+    "columns": 4,
+    "rows": 4
+  },
+  "defaultAnimation": "idle",
+  "frames": {
+    "f01": {
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f01.png"
+    },
+    "f02": {
+      "x": 320,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f02.png"
+    },
+    "f03": {
+      "x": 640,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f03.png"
+    },
+    "f04": {
+      "x": 960,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f04.png"
+    },
+    "f05": {
+      "x": 0,
+      "y": 320,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f05.png"
+    },
+    "f06": {
+      "x": 320,
+      "y": 320,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f06.png"
+    },
+    "f07": {
+      "x": 640,
+      "y": 320,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f07.png"
+    },
+    "f08": {
+      "x": 960,
+      "y": 320,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f08.png"
+    },
+    "f09": {
+      "x": 0,
+      "y": 640,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f09.png"
+    },
+    "f10": {
+      "x": 320,
+      "y": 640,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f10.png"
+    },
+    "f11": {
+      "x": 640,
+      "y": 640,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f11.png"
+    },
+    "f12": {
+      "x": 960,
+      "y": 640,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f12.png"
+    },
+    "f13": {
+      "x": 0,
+      "y": 960,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f13.png"
+    },
+    "f14": {
+      "x": 320,
+      "y": 960,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f14.png"
+    },
+    "f15": {
+      "x": 640,
+      "y": 960,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f15.png"
+    },
+    "f16": {
+      "x": 960,
+      "y": 960,
+      "w": 320,
+      "h": 320,
+      "file": "frames/f16.png"
+    }
+  },
+  "animations": {
+    "idle": {
+      "loop": true,
+      "next": null,
+      "description": "Repouso com leve variação de altura.",
+      "durationMs": 4080,
+      "sheet": "animations/idle.png",
+      "preview": "previews/idle.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 1600
+        },
+        {
+          "frame": "f03",
+          "durationMs": 130
+        },
+        {
+          "frame": "f04",
+          "durationMs": 150
+        },
+        {
+          "frame": "f01",
+          "durationMs": 2200
+        }
+      ]
+    },
+    "blink": {
+      "loop": false,
+      "next": "idle",
+      "description": "Pisca o olho do monóculo; o outro permanece fechado.",
+      "durationMs": 515,
+      "sheet": "animations/blink.png",
+      "preview": "previews/blink.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 90
+        },
+        {
+          "frame": "f05",
+          "durationMs": 65
+        },
+        {
+          "frame": "f06",
+          "durationMs": 85
+        },
+        {
+          "frame": "f05",
+          "durationMs": 55
+        },
+        {
+          "frame": "f07",
+          "durationMs": 100
+        },
+        {
+          "frame": "f01",
+          "durationMs": 120
+        }
+      ]
+    },
+    "look-left": {
+      "loop": false,
+      "next": "idle",
+      "description": "Desvia o olhar para a esquerda da tela e retorna.",
+      "durationMs": 1020,
+      "sheet": "animations/look-left.png",
+      "preview": "previews/look-left.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 100
+        },
+        {
+          "frame": "f09",
+          "durationMs": 100
+        },
+        {
+          "frame": "f10",
+          "durationMs": 500
+        },
+        {
+          "frame": "f09",
+          "durationMs": 100
+        },
+        {
+          "frame": "f11",
+          "durationMs": 100
+        },
+        {
+          "frame": "f01",
+          "durationMs": 120
+        }
+      ]
+    },
+    "look-right": {
+      "loop": false,
+      "next": "idle",
+      "description": "Desvia o olhar para a direita da tela e retorna.",
+      "durationMs": 920,
+      "sheet": "animations/look-right.png",
+      "preview": "previews/look-right.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 100
+        },
+        {
+          "frame": "f11",
+          "durationMs": 90
+        },
+        {
+          "frame": "f12",
+          "durationMs": 500
+        },
+        {
+          "frame": "f11",
+          "durationMs": 110
+        },
+        {
+          "frame": "f01",
+          "durationMs": 120
+        }
+      ]
+    },
+    "nod": {
+      "loop": false,
+      "next": "idle",
+      "description": "Pequeno movimento vertical de cabeça.",
+      "durationMs": 670,
+      "sheet": "animations/nod.png",
+      "preview": "previews/nod.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 90
+        },
+        {
+          "frame": "f02",
+          "durationMs": 100
+        },
+        {
+          "frame": "f13",
+          "durationMs": 140
+        },
+        {
+          "frame": "f14",
+          "durationMs": 110
+        },
+        {
+          "frame": "f03",
+          "durationMs": 100
+        },
+        {
+          "frame": "f01",
+          "durationMs": 130
+        }
+      ]
+    },
+    "head-tilt": {
+      "loop": false,
+      "next": "idle",
+      "description": "Inclinação leve da cabeça e retorno.",
+      "durationMs": 850,
+      "sheet": "animations/head-tilt.png",
+      "preview": "previews/head-tilt.webp",
+      "sequence": [
+        {
+          "frame": "f01",
+          "durationMs": 100
+        },
+        {
+          "frame": "f14",
+          "durationMs": 110
+        },
+        {
+          "frame": "f15",
+          "durationMs": 400
+        },
+        {
+          "frame": "f16",
+          "durationMs": 120
+        },
+        {
+          "frame": "f01",
+          "durationMs": 120
+        }
+      ]
+    }
+  }
+}

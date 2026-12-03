@@ -1,5 +1,5 @@
 import type { ActionItem, ProjectItemRef, SourcedActionItem, WorkSnapshot } from '../domain/actions'
-import type { GitLabConnection } from '../storage/settings'
+import type { Connection } from '../storage/settings'
 import type { ActivityNotice } from '../domain/notifications'
 
 interface Entry extends ProjectItemRef {
@@ -8,6 +8,8 @@ interface Entry extends ProjectItemRef {
   project: string
   signature: string
   pipelineStatus?: string | null
+  provider?: 'github'
+  checkSignature?: string
   pipelineUrl?: string
   pipelineId?: number
   pipelineProjectId?: number
@@ -57,18 +59,20 @@ const pipelineLabels: Partial<Record<string, string>> = {
   scheduled: 'agendado', waiting_for_resource: 'aguardando recurso', preparing: 'preparando execução',
 }
 
-function itemNotice(entry: Pick<Entry, 'kind' | 'iid' | 'project' | 'title' | 'url'>,
+function itemNotice(entry: Pick<Entry, 'kind' | 'iid' | 'project' | 'title' | 'url' | 'provider'>,
   event: ActivityNotice['event'], title: string, tone: ActivityNotice['tone'] = 'neutral'): ActivityNotice {
   return {
     event, kind: entry.kind, title, tone, detail: entry.title, project: entry.project, url: entry.url,
-    reference: (entry.kind === 'mr' ? 'MR !' : 'Issue #') + entry.iid,
+    reference: (entry.kind === 'mr' ? entry.provider === 'github' ? 'PR #' : 'MR !' : 'Issue #') + entry.iid,
   }
 }
 
-function pipelineNotice(entry: Pick<Entry, 'iid' | 'project' | 'title' | 'url'>, status: string,
+function pipelineNotice(entry: Pick<Entry, 'iid' | 'project' | 'title' | 'url' | 'provider'>, status: string,
   event: 'mr_pipeline' | 'target_pipeline'): ActivityNotice {
   return {
-    ...itemNotice({ kind: 'mr', ...entry }, event, 'Pipeline ' + (pipelineLabels[status] ?? status)),
+    ...itemNotice({ kind: 'mr', ...entry }, event, entry.provider === 'github'
+      ? 'Checks do PR · ' + (status === 'none' ? 'Sem resultados' : pipelineLabels[status] ?? status)
+      : 'Pipeline ' + (pipelineLabels[status] ?? status)),
     kind: 'pipeline',
     tone: status === 'failed' ? 'critical' : status === 'success' ? 'success'
       : status === 'canceled' || status === 'manual' ? 'warning' : 'neutral',
@@ -110,6 +114,7 @@ function summarize(snapshot: WorkSnapshot, actions: ActionItem[]): Entry[] {
     ...snapshot.mergeRequests.map(mr => ({
       kind: 'mr' as const, projectId: mr.projectId, iid: mr.iid, project: mr.project, title: mr.title,
       pipelineStatus: mr.pipelineStatus, pipelineUrl: mr.pipelineUrl, pipelineId: mr.pipelineId,
+      provider: mr.provider, checkSignature: mr.checkSignature,
       pipelineProjectId: mr.pipelineProjectId, draft: mr.draft, attention: mr.needsReview, url: mr.url,
       signature: JSON.stringify([mr.title, mr.updatedAt, mr.draft, mr.isMine, mr.needsReview, mr.changes,
         mr.reviewers?.map(reviewer => reviewer.id).sort((a, b) => a - b), reasons.get('mr:' + keyOf(mr))]),
@@ -158,9 +163,10 @@ export class ActivityMonitor {
     }
   }
 
-  observe(connection: GitLabConnection, snapshot: WorkSnapshot, actions: ActionItem[]): ActivityNotice[] {
+  observe(connection: Connection, snapshot: WorkSnapshot, actions: ActionItem[]): ActivityNotice[] {
     const key = JSON.stringify([connection.base, snapshot.username,
-      [...connection.projectIds].sort((a, b) => a - b), [...connection.groupIds].sort((a, b) => a - b)])
+      [...connection.projectIds].sort((a, b) => a - b), [...connection.groupIds].sort((a, b) => a - b),
+      ...(connection.provider === 'github' ? [[...(connection.repositories ?? [])].sort()] : [])])
     const current = summarize(snapshot, actions)
     const previous = this.data.snapshots[key]
     this.data.snapshots[key] = current
@@ -172,22 +178,23 @@ export class ActivityMonitor {
         old.delete(itemKey(entry))
         if (!before) {
           notices.push({
-            ...(entry.kind === 'mr' ? itemNotice(entry, 'mr_added', 'Novo MR na lista')
+            ...(entry.kind === 'mr' ? itemNotice(entry, 'mr_added', entry.provider === 'github' ? 'Novo PR na lista' : 'Novo MR na lista')
               : itemNotice(entry, 'issue_changed', 'Nova issue na lista')),
             banner: entry.attention,
           })
         } else {
           const draft = previousDraft(before)
           const stateChanged = entry.kind === 'mr' && draft !== undefined && entry.draft !== undefined && draft !== entry.draft
-          const pipelineChanged = entry.pipelineStatus &&
-            (before.pipelineStatus !== entry.pipelineStatus || before.pipelineId !== entry.pipelineId)
+          const pipelineChanged = entry.provider === 'github'
+            ? (entry.pipelineStatus || before.pipelineStatus) && before.checkSignature !== entry.checkSignature
+            : entry.pipelineStatus && (before.pipelineStatus !== entry.pipelineStatus || before.pipelineId !== entry.pipelineId)
           if (stateChanged) notices.push({
             ...itemNotice(entry, entry.draft ? 'mr_draft' : 'mr_ready', entry.draft ? 'Ready → Draft' : 'Draft → Ready',
               entry.draft ? 'warning' : 'success'),
             banner: !entry.draft && entry.attention,
           })
           if (pipelineChanged) notices.push({
-            ...pipelineNotice(entry, entry.pipelineStatus!, 'mr_pipeline'), url: entry.pipelineUrl ?? entry.url,
+            ...pipelineNotice(entry, entry.pipelineStatus ?? 'none', 'mr_pipeline'), url: entry.pipelineUrl ?? entry.url,
             pipeline: entry.pipelineId && entry.url ? {
               base: connection.base, projectId: entry.pipelineProjectId ?? entry.projectId,
               id: entry.pipelineId, mrIid: entry.iid, mrUrl: entry.url,
@@ -196,13 +203,15 @@ export class ActivityMonitor {
           if (!stateChanged && !pipelineChanged && before.signature !== entry.signature)
             notices.push({
               ...(entry.kind === 'issue' ? itemNotice(entry, 'issue_changed', 'Issue atualizada')
-                : itemNotice(entry, 'mr_updated', 'MR atualizado')),
+                : itemNotice(entry, 'mr_updated', entry.provider === 'github' ? 'PR atualizado' : 'MR atualizado')),
               banner: entry.attention && !before.attention,
             })
         }
       }
       for (const entry of old.values()) {
-        if (entry.kind === 'mr') this.watch(connection.base, entry, entry.title, entry.project, false, entry.url)
+        if (entry.kind === 'mr' && entry.provider === 'github')
+          notices.push(itemNotice(entry, 'mr_updated', 'Saiu da lista de PRs abertos'))
+        else if (entry.kind === 'mr') this.watch(connection.base, entry, entry.title, entry.project, false, entry.url)
         else notices.push(itemNotice(entry, 'issue_changed', 'Saiu da lista de issues abertas'))
       }
     }

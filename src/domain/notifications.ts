@@ -1,6 +1,6 @@
 export const notificationGroups = [
-  { title: 'Merge requests', events: [
-    { id: 'mr_added', label: 'Novo MR na lista' },
+  { title: 'Merge requests e pull requests', events: [
+    { id: 'mr_added', label: 'Novo MR ou PR na lista' },
     { id: 'mr_updated', label: 'Atualizações e saídas da lista' },
     { id: 'mr_ready', label: 'Draft → Ready' },
     { id: 'mr_draft', label: 'Ready → Draft' },
@@ -9,8 +9,8 @@ export const notificationGroups = [
   { title: 'Issues', events: [
     { id: 'issue_changed', label: 'Issues novas, atualizadas ou removidas da lista' },
   ] },
-  { title: 'Pipelines', events: [
-    { id: 'mr_pipeline', label: 'Pipeline do MR' },
+  { title: 'Pipelines e checks', events: [
+    { id: 'mr_pipeline', label: 'Pipeline do MR ou checks do PR' },
     { id: 'target_pipeline', label: 'Pipeline após o merge' },
   ] },
 ] as const
@@ -43,9 +43,10 @@ export interface NotificationEntry extends Omit<ActivityNotice, 'event'> {
 }
 
 export function notificationAction(kind: ActivityNotice['kind'], url?: string) {
-  if (kind === 'mr') return 'Abrir MR'
+  const github = url?.startsWith('https://github.com/')
+  if (kind === 'mr') return github ? 'Abrir PR' : 'Abrir MR'
   if (kind === 'issue') return 'Abrir issue'
-  if (kind === 'pipeline') return url?.includes('/merge_requests/') ? 'Abrir MR' : 'Abrir pipeline'
+  if (kind === 'pipeline') return github ? 'Abrir checks' : url?.includes('/merge_requests/') ? 'Abrir MR' : 'Abrir pipeline'
   return 'Abrir no GitLab'
 }
 import type { PipelineReference } from './pipeline'

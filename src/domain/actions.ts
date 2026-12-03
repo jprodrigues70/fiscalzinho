@@ -1,3 +1,5 @@
+import type { Pipeline } from './pipeline'
+
 export type ActionType = 'review_required' | 'changes_requested' | 'pipeline_failed'
   | 'issue_overdue' | 'issue_due_soon' | 'mr_open' | 'issue_open'
 
@@ -14,6 +16,8 @@ export interface Reviewer extends WorkAuthor {
 }
 
 export interface ActionItem {
+  provider?: 'github'
+  checks?: Pipeline
   id: string
   type: ActionType
   section: ActionSection
@@ -44,6 +48,7 @@ export interface MergeRequestInfo extends ProjectItemRef {
 }
 
 export interface WorkItem {
+  provider?: 'github'
   id: number
   iid: number
   projectId: number
@@ -56,6 +61,8 @@ export interface WorkItem {
 }
 
 export interface MergeRequest extends WorkItem {
+  checks?: Pipeline
+  checkSignature?: string
   reviewers?: Reviewer[]
   isMine: boolean
   draft: boolean

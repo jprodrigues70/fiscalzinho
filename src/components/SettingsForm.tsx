@@ -4,18 +4,25 @@ import { notificationEnabled, notificationGroups, type NotificationEvent, type N
 import { message, mock } from '../hooks/usePolling'
 import { defaultReviewTemplate } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
+import { GitHubClient } from '../services/githubClient'
 import { defaultConflictComment, defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseGitLabScope,
-  parsePollingSeconds, saveSettings, type GitLabConnection, type Settings } from '../storage/settings'
+  emptyGitHub, githubBase, githubTokenKey, parseRepositories, parsePollingSeconds, saveSettings,
+  type Connection, type Settings } from '../storage/settings'
 import { ErrorNotice } from './ErrorNotice'
+import { AppearanceSettings, type AppearancePreview } from './AppearanceSettings'
+import type { Appearance, Scheme } from '../domain/appearance'
 
-function connectionDraft(connection: GitLabConnection, id: number) {
-  return { id, base: connection.base, projects: connection.projectIds.join(', '), groups: connection.groupIds.join(', '), token: '' }
+function connectionDraft(connection: Connection, id: number) {
+  return { id, provider: connection.provider ?? 'gitlab', base: connection.base,
+    repositories: connection.repositories?.join(', ') ?? '',
+    projects: connection.projectIds.join(', '), groups: connection.groupIds.join(', '), token: '' }
 }
 
 type ConnectionDraft = ReturnType<typeof connectionDraft>
-type SettingsPage = 'menu' | 'connections' | 'monitoring' | 'notifications' | 'codex' | 'comments'
+type SettingsPage = 'menu' | 'connections' | 'monitoring' | 'notifications' | 'codex' | 'appearance' | 'comments'
 const sections = [
-  { id: 'connections', title: 'Conexões GitLab', icon: '↔' },
+  { id: 'appearance', title: 'Aparência', icon: '◐' },
+  { id: 'connections', title: 'Conexões', icon: '↔' },
   { id: 'monitoring', title: 'Verificação automática', icon: '◷' },
   { id: 'notifications', title: 'Notificações', icon: '◉' },
   { id: 'comments', title: 'Comentários no GitLab', icon: '✎' },
@@ -23,10 +30,14 @@ const sections = [
 ] as const
 const eventIds = notificationGroups.flatMap(group => group.events.map(event => event.id))
 
-export function SettingsForm({ settings, onSave, onCancel }: {
+export function SettingsForm({ settings, onSave, onCancel, appearance, systemScheme, onAppearancePreview, onAppearanceSave }: {
   settings: Settings | null
   onSave: (value: Settings) => void
   onCancel?: () => void
+  appearance: Appearance
+  systemScheme: Scheme
+  onAppearancePreview: (preview: AppearancePreview | null) => void
+  onAppearanceSave: (value: Appearance) => void
 }) {
   const [drafts, setDrafts] = useState(() => (settings?.connections ?? [emptyConnection]).map(connectionDraft))
   const [page, setPage] = useState<SettingsPage>(() => !settings && !mock ? 'connections' : 'menu')
@@ -43,6 +54,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
   const savedBases = new Set(settings?.connections.map(connection => connection.base))
   const enabledCount = eventIds.filter(event => notificationEnabled(notificationEvents, event)).length
   const summaries = {
+    appearance: { light: 'Modo claro', dark: 'Modo escuro', system: 'Segue o sistema' }[appearance.mode],
     connections: drafts.length === 1 ? '1 conexão' : drafts.length + ' conexões',
     monitoring: Number(pollingSeconds) >= 60 && Number(pollingSeconds) % 60 === 0
       ? Number(pollingSeconds) / 60 + ' min' : (pollingSeconds || '—') + ' s',
@@ -86,6 +98,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (page === 'appearance') return
     setBusy(true)
     setError('')
     let errorPage: SettingsPage = 'monitoring'
@@ -95,17 +108,28 @@ export function SettingsForm({ settings, onSave, onCancel }: {
       const tokens: [string, string][] = []
       const bases = new Set<string>()
       const pendingConnections = drafts.map(draft => {
-        const base = normalizeBase(draft.base)
+        const github = draft.provider === 'github'
+        const base = github ? githubBase : normalizeBase(draft.base)
+        if (!github && base === githubBase) throw new Error('Selecione GitHub para conectar github.com.')
         if (bases.has(base)) throw new Error('A conexão ' + base + ' já está na lista. Reúna os filtros nessa conexão.')
         bases.add(base)
         const token = mock ? '' : draft.token.trim()
         if (!mock && !token && !savedBases.has(base)) throw new Error('Informe um token pessoal para ' + base + '.')
-        if (token) tokens.push([base, token])
-        return { connection: { ...emptyConnection, base }, token: token || undefined,
-          projects: parseGitLabScope(draft.projects, base), groups: parseGitLabScope(draft.groups, base) }
+        if (token) tokens.push([github ? githubTokenKey : base, token])
+        const connection = github ? { ...emptyGitHub, repositories: parseRepositories(draft.repositories) }
+          : { ...emptyConnection, base, provider: undefined }
+        return { connection, token: token || undefined,
+          projects: github ? [] : parseGitLabScope(draft.projects, base),
+          groups: github ? [] : parseGitLabScope(draft.groups, base) }
       })
       const connections = await Promise.all(pendingConnections.map(async ({ connection, token, projects, groups }) => {
         try {
+          if (connection.provider === 'github') {
+            const existing = settings?.connections.find(item => item.provider === 'github')
+            if (!mock && (token || JSON.stringify(existing?.repositories) !== JSON.stringify(connection.repositories)))
+              await new GitHubClient(connection.repositories, token).validate()
+            return connection
+          }
           if (mock && [...projects, ...groups].some(entry => typeof entry === 'string'))
             throw new Error('Use IDs numéricos no modo de demonstração.')
           const client = new GitLabClient(connection, token)
@@ -160,6 +184,9 @@ export function SettingsForm({ settings, onSave, onCancel }: {
         </button>)}
       </nav>}
 
+      {page === 'appearance' && <AppearanceSettings saved={appearance} system={systemScheme}
+        onPreview={onAppearancePreview} onSave={onAppearanceSave} />}
+
       {page === 'monitoring' && <fieldset disabled={busy}>
         <legend>Verificação automática</legend>
         <label>Intervalo em segundos
@@ -186,20 +213,29 @@ export function SettingsForm({ settings, onSave, onCancel }: {
         {notificationTest && <p role="status" className="hint">{notificationTest}</p>}
       </>}
 
-      {page === 'connections' && <section className="connections-form" aria-label="Conexões GitLab">
+      {page === 'connections' && <section className="connections-form" aria-label="Conexões GitLab e GitHub">
         <div className="connection-heading">
           <button type="button" disabled={busy} onClick={addConnection}>+ Adicionar conexão</button>
         </div>
         {!drafts.length && <p className="hint">Nenhuma instância em monitoramento.</p>}
         {drafts.map((draft, index) => <fieldset key={draft.id} disabled={busy}>
           <legend>Conexão {index + 1}</legend>
-          <label>URL do GitLab<input type="url" required value={draft.base} placeholder="https://gitlab.exemplo.com"
+          <label>Serviço<select value={draft.provider} onChange={event =>
+            updateDraft(draft.id, { provider: event.target.value === 'github' ? 'github' : 'gitlab', token: '' })}>
+            <option value="gitlab">GitLab</option><option value="github">GitHub</option>
+          </select></label>
+          {draft.provider === 'gitlab' && <label>URL do GitLab<input type="url" required value={draft.base} placeholder="https://gitlab.exemplo.com"
             ref={draft.id === nextId.current - 1 ? newUrlInput : undefined}
-            onChange={e => updateDraft(draft.id, { base: e.target.value })} /></label>
+            onChange={e => updateDraft(draft.id, { base: e.target.value })} /></label>}
           {!mock && <label>Token de acesso pessoal<input type="password" value={draft.token}
-            placeholder={savedBases.has(draft.base.trim().replace(/\/+$/, '')) ? 'Em branco mantém o token atual' : 'Escopo read_api'}
+            placeholder={savedBases.has(draft.provider === 'github' ? githubBase : draft.base.trim().replace(/\/+$/, ''))
+              ? 'Em branco mantém o token atual' : draft.provider === 'github' ? 'Token do GitHub' : 'Escopo read_api'}
             autoComplete="off" onChange={e => updateDraft(draft.id, { token: e.target.value })} /></label>}
-          <div className="connection-scopes">
+          {draft.provider === 'github' ? <>
+            <label>Repositórios<input required value={draft.repositories} placeholder="dono/projeto, dono/outro-projeto"
+              onChange={event => updateDraft(draft.id, { repositories: event.target.value })} /></label>
+            <p className="hint">Use um token com leitura de Pull requests, Issues, Checks e Commit statuses nos repositórios acima.</p>
+          </> : <div className="connection-scopes">
             <label>{mock ? 'Projetos (ID)' : 'Projetos (URL ou ID)'}
               <input value={draft.projects} aria-describedby={`project-scope-help-${draft.id} scope-help-${draft.id}`}
                 onChange={e => updateDraft(draft.id, { projects: e.target.value })} />
@@ -219,7 +255,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
               Deixe os dois campos vazios para monitorar todos os projetos acessíveis.
             </p>
             {!mock && <p className="hint">Para fechar issues e pedir novas revisões, use um token com escopo <code>api</code>.</p>}
-          </div>
+          </div>}
           <button type="button" className="text-button remove-connection"
             aria-label={'Remover conexão ' + (draft.base || index + 1)}
             onClick={() => setDrafts(previous => previous.filter(item => item.id !== draft.id))}>Remover conexão</button>
@@ -246,9 +282,9 @@ export function SettingsForm({ settings, onSave, onCancel }: {
       </fieldset>}
     </div>
     {error && <ErrorNotice message={error} onDismiss={() => setError('')} className="form-feedback" />}
-    <div className="form-actions">
+    {page !== 'appearance' && <div className="form-actions">
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>}
       <button className="primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar configuração'}</button>
-    </div>
+    </div>}
   </form>
 }

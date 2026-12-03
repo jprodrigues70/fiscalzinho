@@ -7,9 +7,10 @@ import { notificationAction, notificationBanner, notificationEnabled, notificati
 import { combineConnectionActions } from '../rules/connectionActions'
 import { evaluate } from '../rules/evaluate'
 import { GitLabClient } from '../services/gitlab/client'
+import { GitHubClient } from '../services/githubClient'
 import { mockSnapshot } from '../services/gitlab/mock'
 import { ActivityMonitor } from '../services/activityMonitor'
-import { emptyConnection, pollingDelay, type Settings } from '../storage/settings'
+import { emptyConnection, pollingDelay, type Connection, type Settings } from '../storage/settings'
 
 export const mock = import.meta.env.VITE_USE_MOCK_GITLAB === 'true'
 const pauseKey = 'fiscalzinho.pauseUntil'
@@ -97,7 +98,7 @@ export function usePolling(settings: Settings | null) {
 
   useEffect(() => {
     setBusy(false)
-    const connections = settings?.connections ?? (mock ? [emptyConnection] : [])
+    const connections: Connection[] = settings?.connections ?? (mock ? [emptyConnection] : [])
     const native = isTauri()
     if (paused || !connections.length) {
       if (native) void invoke('set_poll_interval', { seconds: null }).catch(console.error)
@@ -106,7 +107,8 @@ export function usePolling(settings: Settings | null) {
     let active = true
     let fetching = false
     let queued = false
-    const clients = connections.map(connection => new GitLabClient(connection))
+    const clients = connections.map(connection => connection.provider === 'github'
+      ? new GitHubClient(connection.repositories ?? []) : new GitLabClient(connection))
 
     async function update() {
       if (!active) return
@@ -150,8 +152,8 @@ export function usePolling(settings: Settings | null) {
           setErrorDismissed(false)
           if (updated) setLast(new Date())
           if (!mock) {
-            const pipelines = await Promise.all(clients.map((client, index) =>
-              activity.checkMerges(connections[index].base, client)))
+            const pipelines = await Promise.all(clients.map((client, index) => client instanceof GitLabClient
+              ? activity.checkMerges(connections[index].base, client) : []))
             if (active) {
               const allowed = (notice: ActivityNotice) => notificationEnabled(settings?.notificationEvents, notice.event)
               const postMerge = pipelines.flat().filter(allowed)

@@ -7,8 +7,18 @@ export interface GitLabConnection {
   groupIds: number[]
 }
 
+export interface GitHubConnection extends GitLabConnection {
+  provider: 'github'
+  repositories: string[]
+}
+
+export type Connection = GitLabConnection & { provider?: 'github'; repositories?: string[] }
+export const githubBase = 'https://github.com'
+export const githubTokenKey = 'github:' + githubBase
+export const emptyGitHub: GitHubConnection = { provider: 'github', base: githubBase, repositories: [], projectIds: [], groupIds: [] }
+
 export interface Settings {
-  connections: GitLabConnection[]
+  connections: Connection[]
   reviewTemplate?: string
   conflictComment?: string
   pollingSeconds?: number
@@ -96,4 +106,13 @@ export function parseGitLabScope(input: string, base: string) {
     }
     return path
   }))]
+}
+
+export function parseRepositories(input: string) {
+  const names = input.toLowerCase().split(/[\s,]+/).filter(Boolean)
+  if (!names.length || names.some(name => !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/.test(name)
+    || ['/..', '/.'].some(suffix => name.endsWith(suffix)))) {
+    throw new Error('Informe repositórios do GitHub no formato dono/repositório.')
+  }
+  return [...new Set(names)]
 }

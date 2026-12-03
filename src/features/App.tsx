@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { currentMonitor, getCurrentWindow, LogicalSize, monitorFromPoint, PhysicalPosition } from '@tauri-apps/api/window'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { SettingsForm } from '../components/SettingsForm'
 import { AuthorAvatar } from '../components/AuthorAvatar'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { NotificationCenter } from '../components/NotificationCenter'
 import { MergeButton, type LoadMergeReadiness } from '../components/MergeButton'
-import { PipelinePanel } from '../components/PipelinePanel'
+import { PipelinePanel, PipelineTrack } from '../components/PipelinePanel'
 import { InlinePipeline, type LoadPipeline } from '../components/InlinePipeline'
 import type { ActionItem, ActionSection, ProjectItemRef, Reviewer, SourcedActionItem } from '../domain/actions'
 import type { Pipeline, PipelineJob, PipelineReference } from '../domain/pipeline'
@@ -17,8 +17,12 @@ import { useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
 import { conflictCommentBody, GitLabClient } from '../services/gitlab/client'
 import { mockPipeline } from '../services/gitlab/mock'
-import { defaultConflictComment, loadSettings } from '../storage/settings'
+import { defaultConflictComment, githubBase, loadSettings } from '../storage/settings'
 import { matchesItem, type MrFilter } from './itemFilters'
+import { resizeWindow, type WindowLayout } from './windowLayout'
+import type { AppearancePreview } from '../components/AppearanceSettings'
+import { applyAppearance, loadAppearance, saveAppearance, type Appearance, type Scheme } from '../domain/appearance'
+import { FiscalzinhoAvatar } from '../components/FiscalzinhoAvatar'
 
 type View = 'widget' | 'panel' | 'settings' | 'pipeline' | 'notifications'
 const desktop = isTauri()
@@ -32,55 +36,11 @@ const tabs = [
 const connectionLabel = (base: string) => base.replace(/^https?:\/\//, '')
 const conflictActionKey = (base: string, mr: ProjectItemRef) => `conflict:${base}:${mr.projectId}:${mr.iid}`
 
-interface WindowLayout {
-  widgetPosition: PhysicalPosition | null
-  expandedSize: LogicalSize | null
-  appliedSize: LogicalSize | null
-}
-
-async function resize(view: View, layout: WindowLayout) {
-  const win = getCurrentWindow()
-  const current = await win.outerPosition()
-  const collapsed = view === 'widget'
-  if (layout.appliedSize) {
-    const [size, scale] = await Promise.all([win.innerSize(), win.scaleFactor()])
-    const logical = size.toLogical(scale)
-    if (Math.abs(logical.width - layout.appliedSize.width) > 1
-      || Math.abs(logical.height - layout.appliedSize.height) > 1)
-      layout.expandedSize = logical
-  }
-  if (!collapsed && !layout.widgetPosition) layout.widgetPosition = current
-  const restoring = collapsed && layout.widgetPosition !== null
-  const desired = restoring ? layout.widgetPosition! : current
-  const originalMonitor = restoring ? await monitorFromPoint(desired.x, desired.y) : null
-  const monitor = originalMonitor ?? await currentMonitor()
-  const preferredWidth = collapsed ? 88 : layout.expandedSize?.width ?? 434
-  const preferredHeight = collapsed ? 88 : layout.expandedSize?.height ?? (view === 'panel' ? 500 : 600)
-  const width = monitor ? Math.min(preferredWidth, Math.floor(monitor.workArea.size.width / monitor.scaleFactor)) : preferredWidth
-  const height = monitor ? Math.min(preferredHeight, Math.floor(monitor.workArea.size.height / monitor.scaleFactor)) : preferredHeight
-  let destination = desired
-  if (monitor && !originalMonitor) {
-    const { position, size } = monitor.workArea
-    const x = Math.max(position.x, Math.min(desired.x, position.x + size.width - Math.ceil(width * monitor.scaleFactor)))
-    const y = Math.max(position.y, Math.min(desired.y, position.y + size.height - Math.ceil(height * monitor.scaleFactor)))
-    destination = new PhysicalPosition(Math.round(x), Math.round(y))
-  }
-  const size = new LogicalSize(width, height)
-  if (collapsed) {
-    await win.setMinSize(null)
-    await win.setResizable(false)
-  } else {
-    await win.setResizable(true)
-    await win.setMinSize(new LogicalSize(Math.min(350, width), Math.min(320, height)))
-  }
-  await win.setSize(size)
-  if (restoring || destination.x !== current.x || destination.y !== current.y)
-    await win.setPosition(destination)
-  if (collapsed) layout.widgetPosition = null
-  layout.appliedSize = collapsed ? null : size
-}
-
 export function App() {
+  const [appearance, setAppearance] = useState(loadAppearance)
+  const [appearancePreview, setAppearancePreview] = useState<AppearancePreview | null>(null)
+  const [systemScheme, setSystemScheme] = useState<Scheme>(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   const [settings, setSettings] = useState(loadSettings)
   const [view, setView] = useState<View>(() => settings?.connections.length || mock ? 'widget' : 'settings')
   const [shellError, setShellError] = useState('')
@@ -108,7 +68,7 @@ export function App() {
   const tabsRef = useRef<HTMLDivElement>(null)
   const counterButton = useRef<HTMLButtonElement>(null)
   const restoreWidgetFocus = useRef(false)
-  const windowLayout = useRef<WindowLayout>({ widgetPosition: null, expandedSize: null, appliedSize: null })
+  const windowLayout = useRef<WindowLayout>({ widgetPosition: null, expandedSize: null, applied: null })
   const windowResizeQueue = useRef(Promise.resolve())
   const { items, last, error, errorDismissed, dismissError, busy, paused, setPause, refresh, dismissClosedIssue,
     trackMerged, history, markNoticeRead, markNoticesRead } = usePolling(settings)
@@ -156,13 +116,33 @@ export function App() {
   const updatedAt = last?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
   useEffect(() => {
-    if (view !== 'panel') {
-      setMergeCandidate(null)
-      setConflictCandidate(null)
-    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemScheme(media.matches ? 'dark' : 'light')
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useLayoutEffect(() => {
+    const preview = view === 'settings' ? appearancePreview : null
+    const theme = preview?.theme ?? appearance
+    const scheme = preview?.scheme ?? (theme.mode === 'system' ? systemScheme : theme.mode)
+    applyAppearance(document.documentElement, theme, scheme)
+  }, [appearance, appearancePreview, systemScheme, view])
+
+  function updateAppearance(value: Appearance) {
+    saveAppearance(value)
+    setAppearance(value)
+  }
+
+  useEffect(() => {
+    if (view !== 'panel') setMergeCandidate(null)
     if (desktop) {
       windowResizeQueue.current = windowResizeQueue.current
-        .then(() => resize(view, windowLayout.current))
+        .then(async () => {
+          await resizeWindow(view, windowLayout.current)
+          if (navigator.userAgent.includes('Windows')) await invoke('sync_webview_scale')
+        })
         .catch(error => setShellError(message(error)))
     }
     if (view === 'panel') tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
@@ -173,11 +153,15 @@ export function App() {
   }, [view])
 
   useEffect(() => {
+    if (desktop) void invoke('set_tray_count', { count: typeof count === 'number' ? count : null }).catch(console.error)
+  }, [count])
+
+  useEffect(() => {
     if (!desktop) return
     const subscription = listen<string>('tray-action', event => {
       if (event.payload === 'settings') setView('settings')
       if (event.payload === 'notifications') setView('notifications')
-      if (event.payload === 'shortcut-open' || event.payload === 'shortcut-toggle') {
+      if (event.payload === 'open-panel' || event.payload === 'shortcut-toggle') {
         setView(current => {
           if (current === 'settings') return current
           if (event.payload === 'shortcut-toggle' && current !== 'widget') return 'widget'
@@ -229,6 +213,17 @@ export function App() {
 
   function openPipelineFromNotice(target: PipelineReference) {
     setShellError('')
+    if (target.base === githubBase) {
+      const item = items.find(item => item.provider === 'github' && item.checks?.id === target.id
+        && item.mergeRequest?.projectId === target.projectId)
+      if (!item?.checks || !item.mergeRequest) {
+        void open(target.mrUrl.replace(/\/$/, '') + '/checks')
+        return
+      }
+      setPipelineTarget({ base: target.base, mr: item.mergeRequest, mrUrl: item.url, pipeline: item.checks, back: 'notifications' })
+      setView('pipeline')
+      return
+    }
     setPipelineTarget({ base: target.base, mr: { projectId: target.projectId, iid: target.mrIid },
       mrUrl: target.mrUrl, pipelineId: target.id, back: 'notifications' })
     setView('pipeline')
@@ -246,7 +241,7 @@ export function App() {
     try {
       if (!mock) {
         const connection = connections.find(candidate => candidate.base === item.sourceBase)
-        if (!connection) throw new Error('A conexão GitLab deste item não está configurada.')
+        if (!connection || connection.provider === 'github') throw new Error('A conexão GitLab deste item não está configurada.')
         await write(new GitLabClient(connection))
       }
       succeeded()
@@ -257,6 +252,10 @@ export function App() {
       setPendingActions(new Set(inFlight.current))
     }
   }
+
+  const hasGitHub = connections.some(connection => connection.provider === 'github')
+  const hasGitLab = connections.some(connection => connection.provider !== 'github')
+  const githubOnly = hasGitHub && !hasGitLab
 
   function closeIssue(item: SourcedActionItem) {
     const target = item.issue
@@ -323,8 +322,11 @@ export function App() {
       aria-label={'Abrir notificações (' + unreadNotices + ' não lidas)'} onClick={() => setView('notifications')} />}
     <button ref={counterButton} className="counter" onClick={() => setView(connections.length || mock ? 'panel' : 'settings')}
       aria-label={count + ' ações. ' + status + '. Abrir painel'}>
-      <strong>{count}</strong>
-      <span><i className="dot" />{status}</span>
+      <span className="counter-main">
+        <FiscalzinhoAvatar className="widget-avatar" followCursor />
+        <strong>{count}</strong>
+      </span>
+      <span className="counter-status"><i className="dot" />{status}</span>
     </button>
   </main>
 
@@ -343,7 +345,7 @@ export function App() {
       void getCurrentWindow().startResizeDragging('SouthEast').catch(error => setShellError(message(error)))
     }} />}
     <header className="window-bar" data-tauri-drag-region>
-      <span className="brand-mark" aria-hidden="true" />
+      <FiscalzinhoAvatar className="brand-mark" />
       <b data-tauri-drag-region>Fiscalzinho</b>
       {appUpdate.version && !appUpdate.visible && <button type="button" className="icon update-reopen"
         title="Nova versão disponível" aria-label="Mostrar atualização" onClick={appUpdate.show}>↑</button>}
@@ -379,6 +381,7 @@ export function App() {
         <button type="button" className="primary" onClick={confirmConflictComment}>Publicar discussão</button></div>
     </div>}
     {view === 'settings' ? <SettingsForm settings={settings} onCancel={settings || mock ? () => setView('panel') : undefined}
+      appearance={appearance} systemScheme={systemScheme} onAppearancePreview={setAppearancePreview} onAppearanceSave={updateAppearance}
       onSave={value => { setSettings(value); setView('panel') }} />
       : view === 'notifications' ? <NotificationCenter entries={history} onBack={() => setView('panel')}
         onRead={markNoticeRead} onReadAll={markNoticesRead} onOpen={url => void open(url)}
@@ -399,7 +402,7 @@ export function App() {
                 setQuery('')
               }
             }} />
-          {selected !== 'issues' && <select value={mrFilter} aria-label="Estado dos MRs"
+          {selected !== 'issues' && <select value={mrFilter} aria-label="Estado de MRs e PRs"
             onChange={event => setMrFilter(event.target.value as MrFilter)}>
             <option value="ready">Ready</option>
             <option value="draft">Draft</option>
@@ -415,7 +418,7 @@ export function App() {
             </option>)}
           </select>
         </label>}
-        <div ref={tabsRef} className="tabs" role="tablist" aria-label="Pendências do GitLab">
+        <div ref={tabsRef} className="tabs" role="tablist" aria-label="Itens monitorados">
           {tabs.map(({ id, label }, index) => <button key={id} type="button" role="tab"
             id={'tab-' + id} aria-controls="action-panel" aria-selected={id === selected}
             tabIndex={id === selected ? 0 : -1} onClick={() => setSection(id)}
@@ -430,7 +433,9 @@ export function App() {
               setSection(tabs[next].id)
               document.getElementById('tab-' + tabs[next].id)?.focus()
             }}>
-            {label} {!paused && <span>{filteredItems.filter(item => item.section === id).length}</span>}
+            {id === 'issues' || !hasGitHub ? label
+              : id === 'my_merge_requests' ? githubOnly ? 'Meus PRs' : 'Meus MRs/PRs'
+                : githubOnly ? 'PRs de outros' : 'MRs/PRs de outros'} {!paused && <span>{filteredItems.filter(item => item.section === id).length}</span>}
           </button>)}
         </div>
         <section key={selected} className="content action-content" role="tabpanel" id="action-panel"
@@ -461,13 +466,13 @@ export function App() {
                 <span className="project-name" title={item.sourceBase + ' · ' + item.project}>{item.project}
                   {connections.length > 1 && <small>{connectionLabel(item.sourceBase)}</small>}
                 </span>
-                {item.mergeRequest && <MergeButton base={item.sourceBase} target={item.mergeRequest}
+                {item.provider !== 'github' && item.mergeRequest && <MergeButton base={item.sourceBase} target={item.mergeRequest}
                   hasPendingWork={item.mergeRequest.draft || item.mergeRequest.hasConflicts === true || item.severity !== 'neutral'}
                   merging={pendingActions.has('merge:' + item.id)}
                   load={loadMergeReadiness} onSelect={sha => { setConflictCandidate(null); setMergeCandidate({ item, sha }) }} />}
                 {item.author && <AuthorAvatar author={item.author} />}
-                <button className="icon external" title="Abrir no GitLab" onClick={() => void open(item.url)}
-                  aria-label={'Abrir ' + item.reference + ' no GitLab'}>↗</button>
+                <button className="icon external" title={item.provider === 'github' ? 'Abrir no GitHub' : 'Abrir no GitLab'} onClick={() => void open(item.url)}
+                  aria-label={'Abrir ' + item.reference + (item.provider === 'github' ? ' no GitHub' : ' no GitLab')}>↗</button>
               </div>
               <h2>{item.title}</h2>
               {item.mergeRequest?.draft && <span className="draft-label">Draft</span>}
@@ -475,7 +480,7 @@ export function App() {
               <p className="item-reason"><i className="dot" /><span>{item.reason}
                 {item.type === 'review_required' && item.waitingSince && (() => {
                   const days = Math.floor((Date.now() - Date.parse(item.waitingSince)) / 86_400_000)
-                  return days > 0 ? ' · MR aberto há ' + days + ' d' : ''
+                  return days > 0 ? (item.provider === 'github' ? ' · PR aberto há ' : ' · MR aberto há ') + days + ' d' : ''
                 })()}
               </span></p>
               {!!item.mergeRequest?.reviewers.length && <div className="reviewer-list">
@@ -483,7 +488,7 @@ export function App() {
                 {item.mergeRequest.reviewers.map(reviewer => {
                   const key = item.sourceBase + ':' + item.mergeRequest!.projectId + ':' + item.mergeRequest!.iid + ':' + reviewer.id
                   return <AuthorAvatar key={reviewer.id} author={reviewer}
-                    onClick={() => requestReview(item, reviewer, key)} disabled={pendingActions.has(key)} />
+                    onClick={item.provider === 'github' ? undefined : () => requestReview(item, reviewer, key)} disabled={pendingActions.has(key)} />
                 })}
               </div>}
               <div className="item-actions">
@@ -491,16 +496,23 @@ export function App() {
                   aria-label={(item.section === 'issues' ? 'Resolver ' : 'Revisar ') + item.reference + ' no Codex'}>
                   {item.section === 'issues' ? 'Resolver com Codex ↗' : 'Revisar no Codex ↗'}
                 </button>
-                {item.mergeRequest?.hasConflicts && item.author?.username && <button type="button"
+                {item.provider !== 'github' && item.mergeRequest?.hasConflicts && item.author?.username && <button type="button"
                   disabled={pendingActions.has(conflictActionKey(item.sourceBase, item.mergeRequest))}
                   onClick={() => { setMergeCandidate(null); setConflictCandidate(item) }}>
                   {pendingActions.has(conflictActionKey(item.sourceBase, item.mergeRequest)) ? 'Publicando…' : 'Comentar sobre o conflito'}
                 </button>}
-                {item.issue && <button type="button" className="close-issue"
+                {item.provider !== 'github' && item.issue && <button type="button" className="close-issue"
                   disabled={pendingActions.has(item.id)} onClick={() => closeIssue(item)}>
                   {pendingActions.has(item.id) ? 'Fechando…' : 'Fechar issue'}
                 </button>}
-                {item.mergeRequest && <InlinePipeline base={item.sourceBase} target={item.mergeRequest} load={loadPipeline}
+                {item.provider === 'github' && item.mergeRequest && <div className="inline-pipeline">
+                  {item.checks ? <PipelineTrack jobs={item.checks.jobs} label="Status dos checks do PR" onSelect={job => {
+                    setShellError('')
+                    setPipelineTarget({ base: item.sourceBase, mr: item.mergeRequest!, mrUrl: item.url, pipeline: item.checks, job, back: 'panel' })
+                    setView('pipeline')
+                  }} /> : <span className="hint">Sem checks</span>}
+                </div>}
+                {item.provider !== 'github' && item.mergeRequest && <InlinePipeline base={item.sourceBase} target={item.mergeRequest} load={loadPipeline}
                   onSelect={(pipeline, job) => {
                   setShellError('')
                   setPipelineTarget({ base: item.sourceBase, mr: item.mergeRequest!, mrUrl: item.url, pipeline, job, back: 'panel' })
@@ -510,7 +522,7 @@ export function App() {
             </li>)}</ul>
             : !error && <div className="empty-state">
               <span className={busy ? 'empty-symbol spinner' : 'empty-symbol'} aria-hidden="true">{busy ? '' : '✓'}</span>
-              <strong>{busy ? 'Consultando o GitLab' : connections.length || mock
+              <strong>{busy ? 'Consultando repositórios' : connections.length || mock
                 ? query.trim() || mrFilter === 'draft' && selected !== 'issues' ? 'Nenhum item encontrado'
                   : 'Nenhum item nesta aba' : 'Nenhuma conexão configurada'}</strong>
             </div>}

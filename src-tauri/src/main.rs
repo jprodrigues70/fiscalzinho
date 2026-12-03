@@ -6,8 +6,11 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 #[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
 mod merge;
+mod tray_badge;
 #[cfg(windows)]
 mod windows_toast;
+#[cfg(windows)]
+mod windows_scale;
 
 fn credential(base: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new("Fiscalzinho", base)
@@ -92,6 +95,59 @@ fn saved_token(base: &str) -> Result<String, String> {
         .map_err(|_| "Token indisponível. Salve um token nas configurações.".into())
 }
 
+#[tauri::command]
+async fn github_request(
+    client: tauri::State<'_, reqwest::Client>,
+    path: String,
+    token: Option<String>,
+    etag: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (endpoint, query) = path.split_once('?').unwrap_or((&path, ""));
+    let parts: Vec<_> = endpoint.split('/').collect();
+    let repository = |owner: &str, name: &str| [owner, name].iter().all(|part| {
+        !part.is_empty() && !matches!(*part, "." | "..")
+            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    });
+    let valid = match parts.as_slice() {
+        ["", "user"] => true,
+        ["", "repos", owner, name] | ["", "repos", owner, name, "pulls" | "issues"] => repository(owner, name),
+        ["", "repos", owner, name, "commits", sha, "check-runs" | "statuses"] =>
+            repository(owner, name) && sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        _ => false,
+    };
+    if !valid {
+        return Err("Endpoint inválido do GitHub.".into());
+    }
+    let mut url = reqwest::Url::parse("https://api.github.com").expect("GitHub API URL");
+    url.set_path(endpoint);
+    url.set_query((!query.is_empty()).then_some(query));
+    let token = match token {
+        Some(token) => token,
+        None => saved_token("github:https://github.com")?,
+    };
+    let mut request = client.get(url).bearer_auth(token)
+        .header("User-Agent", "Fiscalzinho")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(etag) = etag { request = request.header("If-None-Match", etag); }
+    let response = request.send().await.map_err(|_| "Falha ao conectar ao GitHub.")?;
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(serde_json::json!({ "unchanged": true }));
+    }
+    if !status.is_success() {
+        let limited = status.as_u16() == 429 || response.headers().contains_key("retry-after")
+            || response.headers().get("x-ratelimit-remaining").is_some_and(|value| value == "0");
+        return Err(if limited { "Limite de consultas do GitHub atingido.".into() }
+            else { format!("GitHub retornou HTTP {}.", status.as_u16()) });
+    }
+    let next = response.headers().get("link").and_then(|value| value.to_str().ok())
+        .is_some_and(|links| links.split(',').any(|link| link.contains("rel=\"next\"")));
+    let etag = response.headers().get("etag").and_then(|value| value.to_str().ok()).map(str::to_owned);
+    let data = response.json::<serde_json::Value>().await.map_err(|_| "Resposta inválida do GitHub.")?;
+    Ok(serde_json::json!({ "data": data, "next": next, "etag": etag }))
+}
+
 async fn gitlab_write(request: reqwest::RequestBuilder, base: &str) -> Result<serde_json::Value, String> {
     let response = request.header("PRIVATE-TOKEN", saved_token(base)?).send().await
         .map_err(|_| "Falha ao conectar ao GitLab.")?;
@@ -163,6 +219,38 @@ fn show(app: &tauri::AppHandle) {
     }
 }
 
+fn show_panel(app: &tauri::AppHandle) {
+    show(app);
+    let _ = app.emit("tray-action", "open-panel");
+}
+
+#[tauri::command]
+fn set_tray_count(app: tauri::AppHandle, count: Option<u32>) -> Result<(), String> {
+    let Some(tray) = app.tray_by_id("fiscalzinho") else { return Ok(()) };
+    let icon = app.default_window_icon().map(|base| match count {
+        Some(count) if count > 0 => tray_badge::icon(base, count),
+        _ => base.clone(),
+    });
+    tray.set_icon(icon).map_err(|error| error.to_string())?;
+    let tooltip = match count {
+        Some(1) => "Fiscalzinho · 1 pendência".to_owned(),
+        Some(count) => format!("Fiscalzinho · {count} pendências"),
+        None => "Fiscalzinho".to_owned(),
+    };
+    tray.set_tooltip(Some(tooltip)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn avatar_gaze(window: tauri::WebviewWindow, center: f64) -> Option<i8> {
+    if !window.is_visible().ok()? || !center.is_finite() { return None }
+    let position = window.inner_position().ok()?;
+    let width = f64::from(window.inner_size().ok()?.width);
+    let cursor = window.app_handle().cursor_position().ok()?;
+    let offset = cursor.x - (f64::from(position.x) + center.clamp(0.0, 1.0) * width);
+    let dead_zone = width * 0.10;
+    Some(if offset < -dead_zone { -1 } else if offset > dead_zone { 1 } else { 0 })
+}
+
 #[tauri::command]
 fn notify_activity(
     app: tauri::AppHandle, body: String, title: Option<String>, context: Option<String>,
@@ -217,6 +305,17 @@ fn set_poll_interval(app: tauri::AppHandle, schedule: tauri::State<'_, PollSched
     }
 }
 
+#[tauri::command]
+fn sync_webview_scale(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    return windows_scale::sync(&window).map_err(|error| error.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Ok(())
+    }
+}
+
 fn main() {
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyF);
     let builder = tauri::Builder::default();
@@ -232,12 +331,13 @@ fn main() {
             if pressed != &shortcut || event.state() != ShortcutState::Pressed { return; }
             let was_visible = app.get_webview_window("main").and_then(|window| window.is_visible().ok()).unwrap_or(false);
             show(app);
-            let _ = app.emit("tray-action", if was_visible { "shortcut-toggle" } else { "shortcut-open" });
+            let _ = app.emit("tray-action", if was_visible { "shortcut-toggle" } else { "open-panel" });
         }).build())
         .manage(PollSchedule::default())
         .invoke_handler(tauri::generate_handler![
             save_tokens, gitlab_request, gitlab_close_issue, gitlab_request_review, gitlab_create_mr_discussion,
-            merge::gitlab_merge_readiness, merge::gitlab_merge, notify_activity, set_poll_interval
+            merge::gitlab_merge_readiness, merge::gitlab_merge, notify_activity, set_poll_interval,
+            sync_webview_scale, github_request, set_tray_count, avatar_gaze
         ])
         .setup(move |app| {
             let mut window = app.config().app.windows.iter().find(|window| window.label == "main")
@@ -258,7 +358,7 @@ fn main() {
             TrayIconBuilder::with_id("fiscalzinho").icon(icon).tooltip("Fiscalzinho")
                 .menu(&menu).show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
-                    "show" => show(app),
+                    "show" => show_panel(app),
                     "settings" => { show(app); let _ = app.emit("tray-action", "settings"); }
                     "notifications" => { show(app); let _ = app.emit("tray-action", "notifications"); }
                     "refresh" => { let _ = app.emit("tray-action", "refresh"); }
@@ -268,12 +368,18 @@ fn main() {
                 })
                 .on_tray_icon_event(|tray, event| {
                     if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
-                        show(tray.app_handle());
+                        show_panel(tray.app_handle());
                     }
                 }).build(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    let _ = windows_scale::sync(&webview);
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();

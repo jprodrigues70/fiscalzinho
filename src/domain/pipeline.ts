@@ -8,6 +8,7 @@ export interface PipelineJob {
 }
 
 export interface Pipeline {
+  provider?: 'github'
   id: number
   projectId?: number
   status: string

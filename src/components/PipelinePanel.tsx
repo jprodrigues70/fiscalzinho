@@ -10,7 +10,7 @@ import { ErrorNotice } from './ErrorNotice'
 const labels: Partial<Record<string, string>> = {
   success: 'Sucesso', failed: 'Falhou', running: 'Em execução', pending: 'Na fila',
   created: 'Criado', skipped: 'Ignorado', manual: 'Manual', scheduled: 'Agendado',
-  canceled: 'Cancelado', canceling: 'Cancelando', preparing: 'Preparando',
+  canceled: 'Cancelado', canceling: 'Cancelando', preparing: 'Preparando', neutral: 'Neutro',
   waiting_for_resource: 'Aguardando recurso', waiting_for_callback: 'Aguardando resposta',
 }
 function statusInfo(status: string, allowFailure?: boolean) {
@@ -26,12 +26,13 @@ function Status({ status, allowFailure }: { status: string; allowFailure?: boole
   </span>
 }
 
-export function PipelineTrack({ jobs, selectedJob, onSelect }: {
+export function PipelineTrack({ jobs, selectedJob, onSelect, label = 'Status dos jobs do pipeline' }: {
   jobs: Pipeline['jobs']
   selectedJob?: number | null
   onSelect: (id: number) => void
+  label?: string
 }) {
-  return <ol className="pipeline-track" aria-label="Status dos jobs do pipeline">
+  return <ol className="pipeline-track" aria-label={label}>
     {jobsByStage(jobs).flatMap(([, stageJobs]) => stageJobs.map(job => {
       const { tone, label } = statusInfo(job.status, job.allowFailure)
       const description = job.stage + ' / ' + job.name + ' · ' + label
@@ -87,26 +88,28 @@ export function PipelinePanel({ target, pipelineId, settings, initialPipeline, i
   }, [selectedJob])
 
   const pipeline = result && 'pipeline' in result ? result.pipeline : null
+  const github = initialPipeline?.provider === 'github'
   const stages = pipeline ? jobsByStage(pipeline.jobs) : []
   return <>
     <div className="pipeline-toolbar">
       <button className="text-button" onClick={onBack}>← Voltar</button>
-      <button className="icon" title="Atualizar pipeline" aria-label="Atualizar pipeline" disabled={!result}
-        onClick={() => { setErrorDismissed(false); setSelectedJob(null); setResult(null); setAttempt(attempt + 1) }}>↻</button>
+      {!github && <button className="icon" title="Atualizar pipeline" aria-label="Atualizar pipeline" disabled={!result}
+        onClick={() => { setErrorDismissed(false); setSelectedJob(null); setResult(null); setAttempt(attempt + 1) }}>↻</button>}
     </div>
-    <div className="page-heading"><h1>Pipeline <span className="heading-context">MR !{iid}</span></h1></div>
+    <div className="page-heading"><h1>{github ? 'Checks' : 'Pipeline'} <span className="heading-context">{github ? 'PR #' : 'MR !'}{iid}</span></h1></div>
     <section className="content pipeline-content" aria-live="polite" aria-busy={!result}>
       {!result ? <div className="empty-state"><span className="empty-symbol spinner" aria-hidden="true" /><strong>Consultando o pipeline</strong></div>
         : 'error' in result ? !errorDismissed && <ErrorNotice message={result.error} onDismiss={() => setErrorDismissed(true)} />
         : !pipeline ? <p className="hint">O GitLab não retornou um pipeline visível para este MR.</p>
         : <>
           <div className="pipeline-summary">
-            <div><strong>#{pipeline.id}</strong><div className="hint">{pipeline.jobs.length} {pipeline.jobs.length === 1 ? 'job' : 'jobs'}
+            <div><strong>#{github ? iid : pipeline.id}</strong><div className="hint">{pipeline.jobs.length} {github ? pipeline.jobs.length === 1 ? 'check' : 'checks' : pipeline.jobs.length === 1 ? 'job' : 'jobs'}
               {pipeline.branch && ' · ' + pipeline.branch}</div></div>
             <Status status={pipeline.status} />
-            {pipeline.url && <button onClick={() => onOpen(pipeline.url!)}>Abrir no GitLab ↗</button>}
+            {pipeline.url && <button onClick={() => onOpen(pipeline.url!)}>Abrir no {github ? 'GitHub' : 'GitLab'} ↗</button>}
           </div>
-          {stages.length > 0 && <PipelineTrack jobs={pipeline.jobs} selectedJob={selectedJob} onSelect={setSelectedJob} />}
+          {stages.length > 0 && <PipelineTrack jobs={pipeline.jobs} selectedJob={selectedJob} onSelect={setSelectedJob}
+            label={github ? 'Status dos checks do PR' : undefined} />}
           {pipeline.jobs.length === 0 && <p className="hint">Nenhum job disponível neste pipeline.</p>}
           {stages.map(([stage, jobs]) => <section className="job-stage" key={stage}>
             <h2>{stage} <span>{jobs.length}</span></h2>

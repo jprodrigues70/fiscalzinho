@@ -1,6 +1,6 @@
 {
   "productName": "Fiscalzinho",
-  "version": "0.15.1",
+  "version": "0.17.3",
   "identifier": "com.fiscalzinho.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

@@ -22,6 +22,12 @@ O Fiscalzinho foi pensado para complementar o GitLab, não substituí-lo. O widg
 
 <!-- Adicionar um screenshot real ou GIF curto do widget recolhido e do painel expandido quando disponível. -->
 
+## Monitorar repositórios do GitHub
+
+Em **Configurações → Conexões**, adicione uma conexão, escolha **GitHub** e informe os repositórios no formato `dono/repositório`. Use um token pessoal de acesso restrito a esses repositórios, com permissões de leitura **Pull requests**, **Issues**, **Checks** e **Commit statuses**. O token fica no cofre do sistema.
+
+Os PRs abertos, as issues e os checks do commit atual de cada PR aparecem junto dos itens do GitLab. O filtro de origem alterna entre os serviços quando ambos estão configurados. Os avisos de PRs e checks usam as mesmas preferências de verificação e notificações. Para ações de escrita no GitHub, abra o item pelo botão de link.
+
 ## Publicar uma versão para Windows e Linux
 
 1. Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`.

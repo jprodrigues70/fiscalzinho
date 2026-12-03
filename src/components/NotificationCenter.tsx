@@ -45,7 +45,7 @@ export function NotificationCenter({ entries, onBack, onRead, onReadAll, onOpen,
           <span className="notice-marker" aria-hidden="true">{markers[entry.kind]}</span>
           <div className="notice-copy">
             <div className="notice-meta">
-              <span>{kindLabels[entry.kind]}</span>
+              <span>{entry.reference?.startsWith('PR #') ? entry.kind === 'pipeline' ? 'Checks' : 'PR' : kindLabels[entry.kind]}</span>
               <time dateTime={new Date(entry.at).toISOString()}>{time.format(entry.at)}</time>
               {!entry.read && <span className="notice-unread-dot" aria-label="Não lida" />}
             </div>
@@ -58,7 +58,7 @@ export function NotificationCenter({ entries, onBack, onRead, onReadAll, onOpen,
               {entry.pipeline && <button type="button" className="notice-open" onClick={() => {
                 onRead(entry.id)
                 if (entry.pipeline) onPipeline(entry.pipeline)
-              }}>Ver jobs</button>}
+              }}>{entry.reference?.startsWith('PR #') ? 'Ver checks' : 'Ver jobs'}</button>}
               {entry.url && <button type="button" className="notice-open" onClick={() => {
                 onRead(entry.id)
                 if (entry.url) onOpen(entry.url)
