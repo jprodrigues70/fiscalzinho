@@ -1,5 +1,29 @@
 # Fiscalzinho
 
+**Um pequeno companheiro de desktop que fica de olho no que precisa da sua atenção no GitLab.**
+
+[English](README.md)
+
+Você não deveria precisar manter várias abas do GitLab abertas só para descobrir se alguém está esperando sua revisão, se um pipeline falhou ou se uma issue está prestes a vencer.
+
+O Fiscalzinho traz essas informações para o desktop. Um widget compacto e flutuante mostra quantos itens precisam de você. Expanda o painel para entender o que aconteceu, abrir o item correspondente ou agir sem perder o fio do seu trabalho.
+
+**Menos troca de contexto. Menos revisões esquecidas. Mais tempo para desenvolver.**
+
+## O que ele faz
+
+- **Merge requests:** acompanhe seus MRs e os de outras pessoas, identifique revisões pendentes e mudanças solicitadas e alterne entre MRs prontos e rascunhos.
+- **Issues:** acompanhe o trabalho atribuído a você e seus prazos. Issues com vencimento em até três dias corridos, incluindo hoje, são consideradas próximas do prazo.
+- **Pipelines:** inspecione jobs por etapa, acompanhe mudanças de status e continue monitorando pipelines da branch de destino após o merge, mesmo depois de reiniciar o aplicativo.
+- **Múltiplas instâncias do GitLab:** monitore várias conexões em um só lugar, com filtros opcionais por projeto e grupo.
+- **Notificações no desktop:** receba notificações configuráveis do Windows e consulte eventos em uma central de avisos.
+- **Ações rápidas:** solicite novas revisões, feche issues ou confirme merges elegíveis diretamente no painel, respeitando as permissões do GitLab.
+- **Codex Desktop:** inicie uma revisão, implementação ou investigação de pipeline com o contexto relevante já preparado.
+
+O Fiscalzinho foi pensado para complementar o GitLab, não substituí-lo. O widget destaca o trabalho que precisa de atenção; o painel expandido também apresenta MRs e issues abertos dentro do escopo monitorado.
+
+<!-- Adicionar um screenshot real ou GIF curto do widget recolhido e do painel expandido quando disponível. -->
+
 ## Publicar uma versão para Windows e Linux
 
 1. Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`.
