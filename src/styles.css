@@ -136,6 +136,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 .reviewer-avatar:hover:not(:disabled) { background: #584773; border-color: #b9a4e4; }
 .reviewer-avatar .author-tooltip { right: auto; left: 0; max-width: 170px; }
 .draft-label { display: inline-block; margin-top: 5px; padding: 1px 5px; border-radius: 4px; background: #363042; color: #ded6eb; font-size: 10px; }
+.conflict-label { color: #ffc2bf; }
+.draft-label + .conflict-label { margin-left: 5px; }
+.conflict-comment-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 6em; overflow: auto; }
 .neutral.action-card .item-reason { color: var(--muted); }
 .neutral.action-card .item-reason .dot { background: var(--muted); }
 .close-issue { color: #ffc2bf; }

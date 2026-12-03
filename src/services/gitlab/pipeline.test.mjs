@@ -83,3 +83,30 @@ it('consulta o pipeline de push pelo commit do merge e pela branch de destino', 
     delete globalThis.window
   }
 })
+
+it('abre uma discussão com menção somente enquanto o MR estiver aberto e em conflito', async () => {
+  const base = 'https://gitlab.example.com/code'
+  const target = { projectId: 17, iid: 8 }
+  const writes = []
+  const mr = { state: 'opened', detailed_merge_status: 'conflict', author: { username: 'marina.souza' } }
+  globalThis.window = { __TAURI_INTERNALS__: { async invoke(command, args) {
+    if (command === 'gitlab_request') {
+      assert.equal(args.base, base)
+      assert.equal(args.path, '/projects/17/merge_requests/8')
+      return { data: mr }
+    }
+    writes.push([command, args])
+  } } }
+  try {
+    const client = new GitLabClient({ base })
+    await client.commentOnConflict(target, 'marina.souza', 'Pode resolver o conflito?')
+    await assert.rejects(client.commentOnConflict(target, 'outro.author', 'Teste'), /autor do MR mudou/)
+    mr.detailed_merge_status = 'mergeable'
+    await assert.rejects(client.commentOnConflict(target, 'marina.souza', 'Teste'), /não confirma um conflito/)
+    assert.deepEqual(writes, [[
+      'gitlab_create_mr_discussion', { base, ...target, body: '@marina.souza Pode resolver o conflito?' },
+    ]])
+  } finally {
+    delete globalThis.window
+  }
+})

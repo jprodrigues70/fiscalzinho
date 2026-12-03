@@ -19,7 +19,10 @@ export function evaluate(snapshot: WorkSnapshot, now = new Date(), includeOpen =
   for (const mr of snapshot.mergeRequests) {
     const reference = 'MR !' + mr.iid
     const section = mr.isMine ? 'my_merge_requests' : 'other_merge_requests'
-    const target = { projectId: mr.projectId, iid: mr.iid, draft: mr.draft, reviewers: mr.reviewers ?? [] }
+    const target = {
+      projectId: mr.projectId, iid: mr.iid, draft: mr.draft, reviewers: mr.reviewers ?? [],
+      ...(mr.hasConflicts && { hasConflicts: true }),
+    }
     const previousCount = items.length
     if (!mr.draft && (mr.needsReview || mr.reviewCheckFailed))
       add(mr, section, reference, 'review_required',
@@ -29,7 +32,8 @@ export function evaluate(snapshot: WorkSnapshot, now = new Date(), includeOpen =
     if (mr.pipelineFailed)
       add(mr, section, reference, 'pipeline_failed', 'O último pipeline falhou', null, target)
     if (includeOpen && items.length === previousCount)
-      add(mr, section, reference, 'mr_open', mr.draft ? 'Em rascunho' : 'Sem pendências', null, target)
+      add(mr, section, reference, 'mr_open', mr.hasConflicts ? 'Aguardando resolução do conflito'
+        : mr.draft ? 'Em rascunho' : 'Sem pendências', null, target)
   }
 
   for (const issue of snapshot.issues) {

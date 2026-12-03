@@ -4,7 +4,7 @@ import { notificationEnabled, notificationGroups, type NotificationEvent, type N
 import { message, mock } from '../hooks/usePolling'
 import { defaultReviewTemplate } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
-import { defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseGitLabScope,
+import { defaultConflictComment, defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseGitLabScope,
   parsePollingSeconds, saveSettings, type GitLabConnection, type Settings } from '../storage/settings'
 import { ErrorNotice } from './ErrorNotice'
 
@@ -13,11 +13,12 @@ function connectionDraft(connection: GitLabConnection, id: number) {
 }
 
 type ConnectionDraft = ReturnType<typeof connectionDraft>
-type SettingsPage = 'menu' | 'connections' | 'monitoring' | 'notifications' | 'codex'
+type SettingsPage = 'menu' | 'connections' | 'monitoring' | 'notifications' | 'codex' | 'comments'
 const sections = [
   { id: 'connections', title: 'Conexões GitLab', icon: '↔' },
   { id: 'monitoring', title: 'Verificação automática', icon: '◷' },
   { id: 'notifications', title: 'Notificações', icon: '◉' },
+  { id: 'comments', title: 'Comentários no GitLab', icon: '✎' },
   { id: 'codex', title: 'Codex', icon: '‹›' },
 ] as const
 const eventIds = notificationGroups.flatMap(group => group.events.map(event => event.id))
@@ -34,6 +35,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
   const nextId = useRef(drafts.length)
   const newUrlInput = useRef<HTMLInputElement>(null)
   const [reviewTemplate, setReviewTemplate] = useState(settings?.reviewTemplate ?? defaultReviewTemplate)
+  const [conflictComment, setConflictComment] = useState(settings?.conflictComment ?? defaultConflictComment)
   const [pollingSeconds, setPollingSeconds] = useState(String(settings?.pollingSeconds ?? defaultPollingSeconds))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -46,6 +48,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
       ? Number(pollingSeconds) / 60 + ' min' : (pollingSeconds || '—') + ' s',
     notifications: enabledCount + ' de ' + eventIds.length + ' eventos',
     codex: 'Mensagem de revisão',
+    comments: 'Mensagem para MRs com conflito',
   }
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [page])
@@ -119,6 +122,7 @@ export function SettingsForm({ settings, onSave, onCancel }: {
       const next = {
         connections,
         reviewTemplate: reviewTemplate.trim() || defaultReviewTemplate,
+        conflictComment: conflictComment.trim() || defaultConflictComment,
         pollingSeconds: interval,
         notificationEvents,
       }
@@ -221,6 +225,14 @@ export function SettingsForm({ settings, onSave, onCancel }: {
             onClick={() => setDrafts(previous => previous.filter(item => item.id !== draft.id))}>Remover conexão</button>
         </fieldset>)}
       </section>}
+      {page === 'comments' && <fieldset disabled={busy}>
+        <label>Mensagem para MRs com conflito
+          <textarea rows={4} value={conflictComment} aria-describedby="conflict-comment-help"
+            onChange={event => setConflictComment(event.target.value)} />
+        </label>
+        <p className="hint" id="conflict-comment-help">O Fiscalzinho inclui a menção ao autor no início da mensagem.</p>
+        <button type="button" className="text-button" onClick={() => setConflictComment(defaultConflictComment)}>Restaurar padrão</button>
+      </fieldset>}
       {page === 'codex' && <fieldset disabled={busy}>
         <legend>Codex</legend>
         <label>Mensagem de revisão

@@ -10,9 +10,12 @@ export interface GitLabConnection {
 export interface Settings {
   connections: GitLabConnection[]
   reviewTemplate?: string
+  conflictComment?: string
   pollingSeconds?: number
   notificationEvents?: NotificationPreferences
 }
+
+export const defaultConflictComment = 'Por favor, resolve o conflito'
 
 export const defaultPollingSeconds = 300
 export const minPollingSeconds = 30
@@ -42,6 +45,7 @@ export function decodeSettings(raw: string): Settings | null {
   const parsed = JSON.parse(raw) as (Partial<GitLabConnection> & Partial<Settings>) | null
   if (Array.isArray(parsed?.connections)) {
     const settings: Settings = { connections: parsed.connections, reviewTemplate: parsed.reviewTemplate }
+    if (typeof parsed.conflictComment === 'string') settings.conflictComment = parsed.conflictComment
     if (validPollingSeconds(parsed.pollingSeconds)) settings.pollingSeconds = parsed.pollingSeconds
     if (parsed.notificationEvents && typeof parsed.notificationEvents === 'object')
       settings.notificationEvents = parsed.notificationEvents

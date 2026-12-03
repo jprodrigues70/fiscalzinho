@@ -8,10 +8,10 @@ export function mockSnapshot(): WorkSnapshot {
     username: 'demo',
     mergeRequests: [
       { id: 812, iid: 812, projectId: 7, title: 'Validar retorno de conciliação', project: 'financeiro/core',
-        author: { name: 'Marina Souza' },
+        author: { name: 'Marina Souza', username: 'marina.souza' },
         reviewers: [{ id: 10, name: 'Alex Lima' }, { id: 12, name: 'Rafa Santos' }],
         url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/812', createdAt: yesterday.toISOString(),
-        isMine: false, draft: false, needsReview: true, changes: null, pipelineFailed: false },
+        isMine: false, draft: false, hasConflicts: true, needsReview: true, changes: null, pipelineFailed: false },
       { id: 804, iid: 804, projectId: 7, title: 'Corrigir importação de notas', project: 'financeiro/core',
         author: { name: 'Alex Lima' },
         reviewers: [{ id: 11, name: 'Marina Souza' }],

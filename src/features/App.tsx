@@ -15,9 +15,9 @@ import type { Pipeline, PipelineJob, PipelineReference } from '../domain/pipelin
 import { message, mock, usePolling } from '../hooks/usePolling'
 import { useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
-import { GitLabClient } from '../services/gitlab/client'
+import { conflictCommentBody, GitLabClient } from '../services/gitlab/client'
 import { mockPipeline } from '../services/gitlab/mock'
-import { loadSettings } from '../storage/settings'
+import { defaultConflictComment, loadSettings } from '../storage/settings'
 import { matchesItem, type MrFilter } from './itemFilters'
 
 type View = 'widget' | 'panel' | 'settings' | 'pipeline' | 'notifications'
@@ -30,6 +30,7 @@ const tabs = [
 ] as const
 
 const connectionLabel = (base: string) => base.replace(/^https?:\/\//, '')
+const conflictActionKey = (base: string, mr: ProjectItemRef) => `conflict:${base}:${mr.projectId}:${mr.iid}`
 
 interface WindowLayout {
   widgetPosition: PhysicalPosition | null
@@ -88,6 +89,8 @@ export function App() {
   const [query, setQuery] = useState('')
   const [feedback, setFeedback] = useState('')
   const [mergeCandidate, setMergeCandidate] = useState<{ item: SourcedActionItem; sha: string } | null>(null)
+  const [conflictCandidate, setConflictCandidate] = useState<SourcedActionItem | null>(null)
+  const conflictComment = settings?.conflictComment?.trim() || defaultConflictComment
   const [mergeRefresh, setMergeRefresh] = useState(0)
   const [mergedItems, setMergedItems] = useState<ReadonlySet<string>>(new Set())
   const [pendingActions, setPendingActions] = useState<ReadonlySet<string>>(new Set())
@@ -153,7 +156,10 @@ export function App() {
   const updatedAt = last?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
   useEffect(() => {
-    if (view !== 'panel') setMergeCandidate(null)
+    if (view !== 'panel') {
+      setMergeCandidate(null)
+      setConflictCandidate(null)
+    }
     if (desktop) {
       windowResizeQueue.current = windowResizeQueue.current
         .then(() => resize(view, windowLayout.current))
@@ -270,6 +276,17 @@ export function App() {
     })
   }
 
+  function confirmConflictComment() {
+    const item = conflictCandidate
+    const mr = item?.mergeRequest
+    const username = item?.author?.username
+    if (!item || !mr || !username) return
+    setConflictCandidate(null)
+    void mutateItem(item, conflictActionKey(item.sourceBase, mr), client => client.commentOnConflict(mr, username, conflictComment), () => {
+      setFeedback((mock ? 'Discussão simulada em ' : 'Discussão criada em ') + item.reference + ' com menção a @' + username + '.')
+    })
+  }
+
   function confirmMerge() {
     if (!mergeCandidate) return
     const { item, sha } = mergeCandidate
@@ -353,6 +370,13 @@ export function App() {
       <span>Fazer merge de {mergeCandidate.item.reference} · {mergeCandidate.item.project}?</span>
       <div><button type="button" onClick={() => setMergeCandidate(null)}>Cancelar</button>
         <button type="button" className="primary" onClick={confirmMerge}>Confirmar merge</button></div>
+    </div>}
+    {view === 'panel' && conflictCandidate?.author?.username && <div role="group" aria-label="Confirmar comentário no GitLab"
+      className="merge-confirmation window-feedback">
+      <span>Abrir discussão em {conflictCandidate.reference} · {conflictCandidate.project}?</span>
+      <p className="conflict-comment-preview">{conflictCommentBody(conflictCandidate.author.username, conflictComment)}</p>
+      <div><button type="button" onClick={() => setConflictCandidate(null)}>Cancelar</button>
+        <button type="button" className="primary" onClick={confirmConflictComment}>Publicar discussão</button></div>
     </div>}
     {view === 'settings' ? <SettingsForm settings={settings} onCancel={settings || mock ? () => setView('panel') : undefined}
       onSave={value => { setSettings(value); setView('panel') }} />
@@ -438,15 +462,16 @@ export function App() {
                   {connections.length > 1 && <small>{connectionLabel(item.sourceBase)}</small>}
                 </span>
                 {item.mergeRequest && <MergeButton base={item.sourceBase} target={item.mergeRequest}
-                  hasPendingWork={item.mergeRequest.draft || item.severity !== 'neutral'}
+                  hasPendingWork={item.mergeRequest.draft || item.mergeRequest.hasConflicts === true || item.severity !== 'neutral'}
                   merging={pendingActions.has('merge:' + item.id)}
-                  load={loadMergeReadiness} onSelect={sha => setMergeCandidate({ item, sha })} />}
+                  load={loadMergeReadiness} onSelect={sha => { setConflictCandidate(null); setMergeCandidate({ item, sha }) }} />}
                 {item.author && <AuthorAvatar author={item.author} />}
                 <button className="icon external" title="Abrir no GitLab" onClick={() => void open(item.url)}
                   aria-label={'Abrir ' + item.reference + ' no GitLab'}>↗</button>
               </div>
               <h2>{item.title}</h2>
               {item.mergeRequest?.draft && <span className="draft-label">Draft</span>}
+              {item.mergeRequest?.hasConflicts && <span className="draft-label conflict-label">Conflito de merge</span>}
               <p className="item-reason"><i className="dot" /><span>{item.reason}
                 {item.type === 'review_required' && item.waitingSince && (() => {
                   const days = Math.floor((Date.now() - Date.parse(item.waitingSince)) / 86_400_000)
@@ -466,6 +491,11 @@ export function App() {
                   aria-label={(item.section === 'issues' ? 'Resolver ' : 'Revisar ') + item.reference + ' no Codex'}>
                   {item.section === 'issues' ? 'Resolver com Codex ↗' : 'Revisar no Codex ↗'}
                 </button>
+                {item.mergeRequest?.hasConflicts && item.author?.username && <button type="button"
+                  disabled={pendingActions.has(conflictActionKey(item.sourceBase, item.mergeRequest))}
+                  onClick={() => { setMergeCandidate(null); setConflictCandidate(item) }}>
+                  {pendingActions.has(conflictActionKey(item.sourceBase, item.mergeRequest)) ? 'Publicando…' : 'Comentar sobre o conflito'}
+                </button>}
                 {item.issue && <button type="button" className="close-issue"
                   disabled={pendingActions.has(item.id)} onClick={() => closeIssue(item)}>
                   {pendingActions.has(item.id) ? 'Fechando…' : 'Fechar issue'}

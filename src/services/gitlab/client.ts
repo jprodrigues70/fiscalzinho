@@ -20,6 +20,7 @@ interface GitLabMR extends GitLabItem {
   draft?: boolean
   work_in_progress?: boolean
   detailed_merge_status?: string
+  has_conflicts?: boolean
   blocking_discussions_resolved?: boolean
   head_pipeline?: GitLabPipeline | null
   reviewers?: GitLabReviewer[]
@@ -59,13 +60,21 @@ interface GitLabJob {
 interface GitLabIssue extends GitLabItem { due_date?: string | null }
 interface ApiPage<T> { data: T; nextPage: number | null }
 
+function hasMergeConflicts(mr: GitLabMR) {
+  return mr.has_conflicts === true || mr.detailed_merge_status === 'conflict'
+}
+
+export function conflictCommentBody(username: string, text: string) {
+  return '@' + username + ' ' + text
+}
+
 function toWorkItem(item: GitLabItem): WorkItem {
   const name = item.author?.name?.trim() || item.author?.username
   return {
     id: item.id, iid: item.iid, projectId: item.project_id, title: item.title, url: item.web_url,
     createdAt: item.created_at, updatedAt: item.updated_at,
     project: item.references?.full?.replace(/[!#]\d+$/, '') || 'Projeto ' + item.project_id,
-    author: name ? { name, avatarUrl: item.author?.avatar_url ?? undefined } : undefined,
+    author: name ? { name, username: item.author?.username, avatarUrl: item.author?.avatar_url ?? undefined } : undefined,
   }
 }
 
@@ -140,6 +149,17 @@ export class GitLabClient {
 
   closeIssue({ projectId, iid }: ProjectItemRef) {
     return invoke<void>('gitlab_close_issue', { base: this.settings.base, projectId, iid })
+  }
+
+  async commentOnConflict({ projectId, iid }: ProjectItemRef, username: string, text: string) {
+    const mr = await this.get<GitLabMR>('/projects/' + projectId + '/merge_requests/' + iid)
+    if (mr.state !== 'opened' || !hasMergeConflicts(mr))
+      throw new Error('O GitLab não confirma um conflito neste MR aberto. Atualize a lista e tente novamente.')
+    if (mr.author?.username !== username)
+      throw new Error('O autor do MR mudou. Atualize a lista antes de comentar.')
+    await invoke<void>('gitlab_create_mr_discussion', {
+      base: this.settings.base, projectId, iid, body: conflictCommentBody(username, text),
+    })
   }
 
   getMergeReadiness({ projectId, iid }: ProjectItemRef) {
@@ -219,6 +239,7 @@ export class GitLabClient {
           : null
         return {
           ...toWorkItem({ ...mr, ...details }), projectId: mr.project_id, draft, isMine: own,
+          hasConflicts: hasMergeConflicts({ ...mr, ...details }),
           reviewers: (details.reviewers ?? mr.reviewers ?? []).map((reviewer): Reviewer => ({
             id: reviewer.id, name: reviewer.name?.trim() || reviewer.username, avatarUrl: reviewer.avatar_url ?? undefined,
           })),

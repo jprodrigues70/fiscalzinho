@@ -31,6 +31,15 @@ describe('regras de itens acionáveis', () => {
   it('ignora revisão já aprovada ou em rascunho', () => {
     assert.deepEqual(run([{ ...mr, needsReview: false }, { ...mr, draft: true }]), [])
   })
+  it('mostra o conflito na lista de MRs mesmo sem revisão pendente', () => {
+    const author = { ...mr.author, username: 'ada.lima' }
+    const [item] = evaluate({ username: 'ada', issues: [], mergeRequests: [
+      { ...mr, author, needsReview: false, hasConflicts: true },
+    ] }, now, true)
+    assert.equal(item.mergeRequest.hasConflicts, true)
+    assert.equal(item.reason, 'Aguardando resolução do conflito')
+    assert.equal(item.author.username, 'ada.lima')
+  })
   for (const changes of ['requested', 'discussions']) {
     it('sinaliza mudanças por ' + changes, () => {
       assert.equal(run([{ ...mr, needsReview: false, changes }])[0].type, 'changes_requested')

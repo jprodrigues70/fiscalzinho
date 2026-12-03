@@ -116,6 +116,23 @@ async fn gitlab_close_issue(
 }
 
 #[tauri::command]
+async fn gitlab_create_mr_discussion(
+    client: tauri::State<'_, reqwest::Client>, base: String, project_id: u64, iid: u64, body: String,
+) -> Result<(), String> {
+    let mut url = gitlab_base(&base)?;
+    url.set_path(&format!(
+        "{}/api/v4/projects/{project_id}/merge_requests/{iid}/discussions",
+        url.path().trim_end_matches('/')
+    ));
+    let response = gitlab_write(client.post(url).json(&serde_json::json!({ "body": body })), &base).await?;
+    if response["id"].as_str().is_some() {
+        Ok(())
+    } else {
+        Err("O GitLab não confirmou a criação da discussão.".into())
+    }
+}
+
+#[tauri::command]
 async fn gitlab_request_review(
     client: tauri::State<'_, reqwest::Client>, base: String, project_path: String, iid: u64, reviewer_id: u64,
 ) -> Result<(), String> {
@@ -219,7 +236,7 @@ fn main() {
         }).build())
         .manage(PollSchedule::default())
         .invoke_handler(tauri::generate_handler![
-            save_tokens, gitlab_request, gitlab_close_issue, gitlab_request_review,
+            save_tokens, gitlab_request, gitlab_close_issue, gitlab_request_review, gitlab_create_mr_discussion,
             merge::gitlab_merge_readiness, merge::gitlab_merge, notify_activity, set_poll_interval
         ])
         .setup(move |app| {

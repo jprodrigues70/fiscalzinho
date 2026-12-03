@@ -6,6 +6,7 @@ export type ActionSection = 'my_merge_requests' | 'other_merge_requests' | 'issu
 export interface WorkAuthor {
   name: string
   avatarUrl?: string
+  username?: string
 }
 
 export interface Reviewer extends WorkAuthor {
@@ -38,6 +39,7 @@ export interface ProjectItemRef {
 
 export interface MergeRequestInfo extends ProjectItemRef {
   draft: boolean
+  hasConflicts?: boolean
   reviewers: Reviewer[]
 }
 
@@ -57,6 +59,7 @@ export interface MergeRequest extends WorkItem {
   reviewers?: Reviewer[]
   isMine: boolean
   draft: boolean
+  hasConflicts?: boolean
   needsReview: boolean
   reviewCheckFailed?: boolean
   changes: 'requested' | 'discussions' | null
