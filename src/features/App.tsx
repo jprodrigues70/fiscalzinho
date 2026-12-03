@@ -341,7 +341,7 @@ export function App() {
       {appUpdate.progress ? <span className="app-update-status" role="status">{appUpdate.progress}</span>
         : <div className="app-update-actions">
           <button type="button" onClick={appUpdate.dismiss}>Mais tarde</button>
-          <button type="button" className="primary" onClick={() => void appUpdate.install()}>Atualizar agora</button>
+          <button type="button" className="primary" onClick={() => void appUpdate.install()}>{appUpdate.installLabel}</button>
         </div>}
       {appUpdate.error && <p role="alert">{appUpdate.error}</p>}
     </section>}

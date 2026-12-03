@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 
 const CHECK_INTERVAL = 60 * 60 * 1000
+const RELEASE_URL = 'https://github.com/jprodrigues70/fiscalzinho/releases/latest'
+const usePackageManager = navigator.userAgent.includes('Linux')
 
 export function useAppUpdate(enabled: boolean) {
   const [update, setUpdate] = useState<Update | null>(null)
@@ -36,7 +39,7 @@ export function useAppUpdate(enabled: boolean) {
         void invoke('notify_activity', {
           title: 'Fiscalzinho · Nova versão disponível',
           body: 'A versão ' + found.version + ' está pronta. Abra o Fiscalzinho para atualizar.',
-          url: 'https://github.com/jprodrigues70/fiscalzinho/releases/latest',
+          url: RELEASE_URL,
           context: 'Atualização do Fiscalzinho',
           button: 'Ver versão',
         }).catch(console.error)
@@ -63,6 +66,10 @@ export function useAppUpdate(enabled: boolean) {
     let total: number | undefined
     let downloaded = 0
     try {
+      if (usePackageManager) {
+        await openUrl(RELEASE_URL)
+        return
+      }
       await update.downloadAndInstall(event => {
         if (event.event === 'Started') total = event.data.contentLength
         if (event.event === 'Progress') {
@@ -87,6 +94,7 @@ export function useAppUpdate(enabled: boolean) {
     progress,
     error,
     install,
+    installLabel: usePackageManager ? 'Baixar pacote .deb' : 'Atualizar agora',
     show: () => setDismissed(''),
     dismiss: () => setDismissed(update?.version ?? ''),
   }
