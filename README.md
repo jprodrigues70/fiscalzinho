@@ -14,6 +14,12 @@ O Fiscalzinho verifica novas versões ao abrir e a cada hora. No Windows, instal
 
 Baixe o arquivo `_amd64.deb` do [GitHub Releases](https://github.com/jprodrigues70/fiscalzinho/releases/latest) e abra-o no instalador de pacotes da distribuição. No terminal, use `sudo apt install ./Fiscalzinho_<versão>_amd64.deb` com o nome do arquivo baixado. As bases de compatibilidade são Debian 12, Ubuntu 22.04 e Linux Mint 21, em máquinas x86-64.
 
+## Testar no macOS
+
+O workflow [Gerar prévia para macOS](https://github.com/jprodrigues70/fiscalzinho/actions/workflows/macos-preview.yml) gera dois arquivos `.dmg` a cada tag de versão e aceita execução manual. Baixe o artefato `arm64` para Apple Silicon ou `x86_64` para Intel. Abra a imagem e arraste o Fiscalzinho para Aplicativos.
+
+As prévias usam assinatura ad hoc e ficam nos artefatos do GitHub Actions. O macOS pode exigir confirmação em Privacidade e Segurança na primeira abertura. Para testar outra versão, baixe o novo instalador.
+
 O Fiscalzinho é um pequeno companheiro de desktop que mostra quando algo no GitLab precisa da sua atenção. O contador expande para uma lista de revisões pendentes, mudanças em seus MRs, pipelines com falha e issues atribuídas com prazo próximo ou vencido.
 
 O painel tem três abas, **Meus MRs**, **MRs de outros** e **Issues**, cada uma com seu próprio contador de ações.

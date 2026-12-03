@@ -1,0 +1,62 @@
+name: Gerar prévia para macOS
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: macOS · ${{ matrix.chip }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            chip: Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel
+            chip: Intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup toolchain install stable --profile minimal
+      - run: npm ci
+      - run: npm test
+      - name: Gerar instalador com assinatura ad hoc
+        run: npm run tauri -- build --bundles dmg --ci
+        env:
+          RUSTUP_TOOLCHAIN: stable
+      - name: Verificar imagem, assinatura e arquitetura
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          images=(src-tauri/target/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" -eq 1
+          hdiutil verify "${images[0]}"
+          mount_dir=$(mktemp -d)
+          hdiutil attach "${images[0]}" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/Fiscalzinho.app"
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/fiscalzinho")" = "$EXPECTED_ARCH"
+          version=$(node -p 'require("./package.json").version')
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
+          mkdir -p macos-preview
+          cp "${images[0]}" "macos-preview/Fiscalzinho_${version}_macOS_${EXPECTED_ARCH}.dmg"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Fiscalzinho-macOS-${{ matrix.arch }}
+          path: macos-preview/*.dmg
+          if-no-files-found: error
