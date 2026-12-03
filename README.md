@@ -2,8 +2,6 @@
 
 **Um pequeno companheiro de desktop que fica de olho no que precisa da sua atenção no GitLab.**
 
-[English](README.md)
-
 Você não deveria precisar manter várias abas do GitLab abertas só para descobrir se alguém está esperando sua revisão, se um pipeline falhou ou se uma issue está prestes a vencer.
 
 O Fiscalzinho traz essas informações para o desktop. Um widget compacto e flutuante mostra quantos itens precisam de você. Expanda o painel para entender o que aconteceu, abrir o item correspondente ou agir sem perder o fio do seu trabalho.
