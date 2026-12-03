@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { it } from 'node:test'
+import { jobsByStage } from '../../domain/pipeline.ts'
+import { GitLabClient } from './client.ts'
+
+it('busca as páginas de jobs no projeto do pipeline e lê gatilhos de instâncias antigas', async () => {
+  const paths = []
+  const job = (id, stage) => ({
+    id, stage, name: 'job-' + id, status: 'success', allow_failure: false,
+    web_url: 'https://gitlab.example.com/team/repo/-/jobs/' + id,
+  })
+  const responses = new Map([
+    ['/projects/10/merge_requests/42', { data: { head_pipeline: { id: 12, project_id: 20, status: 'running' } } }],
+    ['/projects/20/pipelines/12/jobs?per_page=100&page=1', { data: [job(3, 'test')], nextPage: 2 }],
+    ['/projects/20/pipelines/12/jobs?per_page=100&page=2', { data: [job(1, 'build')] }],
+    ['/projects/20/pipelines/12/bridges?per_page=100&page=1', { data: [job(2, 'test')] }],
+  ])
+  globalThis.window = {
+    __TAURI_INTERNALS__: {
+      async invoke(command, { path }) {
+        assert.equal(command, 'gitlab_request')
+        paths.push(path)
+        if (path.includes('/trigger_jobs?')) throw 'GitLab retornou HTTP 404.'
+        assert.ok(responses.has(path), path)
+        return responses.get(path)
+      },
+    },
+  }
+  try {
+    const pipeline = await new GitLabClient({ base: 'https://gitlab.example.com' }).getPipeline({ projectId: 10, iid: 42 })
+    assert.equal(pipeline.status, 'running')
+    assert.deepEqual(jobsByStage(pipeline.jobs).map(([stage, jobs]) => [stage, jobs.map(job => job.id)]),
+      [['build', [1]], ['test', [2, 3]]])
+    assert.equal(pipeline.jobs.find(job => job.id === 3).url, 'https://gitlab.example.com/team/repo/-/jobs/3')
+    assert.equal(paths.length, 5)
+  } finally {
+    delete globalThis.window
+  }
+})
+
+it('encaminha as ações ao GitLab e ao projeto corretos', async () => {
+  const calls = []
+  globalThis.window = { __TAURI_INTERNALS__: { async invoke(command, args) { calls.push([command, args]) } } }
+  try {
+    const base = 'https://gitlab.example.com/code'
+    const client = new GitLabClient({ base })
+    await client.closeIssue({ projectId: 17, iid: 9 })
+    await client.requestReview(base + '/group/subgroup/repo/-/merge_requests/8', 8, 33)
+    assert.deepEqual(calls, [
+      ['gitlab_close_issue', { base, projectId: 17, iid: 9 }],
+      ['gitlab_request_review', { base, projectPath: 'group/subgroup/repo', iid: 8, reviewerId: 33 }],
+    ])
+    assert.throws(() => client.requestReview('https://other.example.com/group/repo/-/merge_requests/8', 8, 33))
+  } finally {
+    delete globalThis.window
+  }
+})
+
+it('consulta o pipeline de push pelo commit do merge e pela branch de destino', async () => {
+  const sha = 'a'.repeat(40)
+  const branch = 'release/2026.12'
+  globalThis.window = { __TAURI_INTERNALS__: { async invoke(command, { path }) {
+    assert.equal(command, 'gitlab_request')
+    if (path === '/projects/42/merge_requests/8') {
+      return { data: { state: 'merged', target_project_id: 50, target_branch: branch, merge_commit_sha: sha, sha: 'b'.repeat(40) } }
+    }
+    const url = new URL('https://gitlab.example.com' + path)
+    assert.equal(url.pathname, '/projects/50/pipelines')
+    assert.equal(url.searchParams.get('ref'), branch)
+    assert.equal(url.searchParams.get('sha'), sha)
+    return { data: [
+      { id: 13, source: 'push', ref: 'other', sha, status: 'success' },
+      { id: 12, source: 'web', ref: branch, sha, status: 'success' },
+      { id: 11, source: 'push', ref: branch, sha, status: 'failed' },
+    ] }
+  } } }
+  try {
+    const client = new GitLabClient({ base: 'https://gitlab.example.com' })
+    const merge = await client.getMergeOutcome({ projectId: 42, iid: 8 })
+  assert.deepEqual(merge, { merged: true, projectId: 50, branch, sha, url: undefined })
+    assert.equal((await client.getTargetPipeline(merge.projectId, merge.branch, merge.sha)).id, 11)
+  } finally {
+    delete globalThis.window
+  }
+})

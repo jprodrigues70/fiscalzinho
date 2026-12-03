@@ -1,0 +1,235 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { ProjectItemRef, Reviewer, WorkItem, WorkSnapshot } from '../../domain/actions'
+import type { Pipeline } from '../../domain/pipeline'
+import type { GitLabConnection } from '../../storage/settings'
+
+interface User { id: number; username: string }
+interface GitLabReviewer extends User { name?: string; avatar_url?: string | null }
+interface GitLabItem {
+  id: number
+  iid: number
+  project_id: number
+  title: string
+  web_url: string
+  created_at: string
+  updated_at?: string
+  references?: { full?: string }
+  author?: { name?: string; username?: string; avatar_url?: string | null } | null
+}
+interface GitLabMR extends GitLabItem {
+  draft?: boolean
+  work_in_progress?: boolean
+  detailed_merge_status?: string
+  blocking_discussions_resolved?: boolean
+  head_pipeline?: GitLabPipeline | null
+  reviewers?: GitLabReviewer[]
+  state?: string
+  target_branch?: string
+  target_project_id?: number
+  merge_commit_sha?: string | null
+  squash_commit_sha?: string | null
+  sha?: string
+  diff_refs?: { head_sha?: string }
+}
+interface GitLabPipeline {
+  id: number
+  project_id?: number
+  status: string
+  web_url?: string
+  ref?: string
+  sha?: string
+}
+interface BranchPipeline {
+  id: number
+  ref: string
+  sha: string
+  status: string
+  source?: string
+  web_url?: string
+}
+interface GitLabJob {
+  id: number
+  name: string
+  stage: string
+  status: string
+  web_url?: string
+  allow_failure: boolean
+  downstream_pipeline?: { web_url?: string } | null
+}
+interface GitLabIssue extends GitLabItem { due_date?: string | null }
+interface ApiPage<T> { data: T; nextPage: number | null }
+
+function toWorkItem(item: GitLabItem): WorkItem {
+  const name = item.author?.name?.trim() || item.author?.username
+  return {
+    id: item.id, iid: item.iid, projectId: item.project_id, title: item.title, url: item.web_url,
+    createdAt: item.created_at, updatedAt: item.updated_at,
+    project: item.references?.full?.replace(/[!#]\d+$/, '') || 'Projeto ' + item.project_id,
+    author: name ? { name, avatarUrl: item.author?.avatar_url ?? undefined } : undefined,
+  }
+}
+
+export class GitLabClient {
+  private readonly settings: GitLabConnection
+  private readonly token?: string
+
+  constructor(settings: GitLabConnection, token?: string) {
+    this.settings = settings
+    this.token = token
+  }
+
+  private request<T>(path: string) {
+    return invoke<ApiPage<T>>('gitlab_request', { base: this.settings.base, path, token: this.token })
+  }
+
+  private async get<T>(path: string) {
+    return (await this.request<T>(path)).data
+  }
+
+  private async list<T>(path: string) {
+    const items: T[] = []
+    const separator = path.includes('?') ? '&' : '?'
+    let page = 1
+    while (true) {
+      const result = await this.request<T[]>(path + separator + 'per_page=100&page=' + page)
+      items.push(...result.data)
+      if (result.nextPage && result.nextPage > page) page = result.nextPage
+      else if (result.data.length === 100) page++
+      else return items
+    }
+  }
+
+  getCurrentUser() { return this.get<User>('/user') }
+  getMergeRequestsForReview(user: User) {
+    return this.list<GitLabMR>('/merge_requests?state=opened&scope=all&reviewer_id=' + user.id)
+  }
+  getMyMergeRequests() {
+    return this.list<GitLabMR>('/merge_requests?state=opened&scope=created_by_me')
+  }
+  getMyAssignedIssues(user: User) {
+    return this.list<GitLabIssue>('/issues?state=opened&scope=all&assignee_id=' + user.id)
+  }
+  getPipelineStatus(mr: GitLabMR) { return mr.head_pipeline?.status ?? null }
+
+  async getMergeOutcome({ projectId, iid }: ProjectItemRef) {
+    const mr = await this.get<GitLabMR>('/projects/' + projectId + '/merge_requests/' + iid)
+    return {
+      merged: mr.state === 'merged',
+      projectId: mr.target_project_id ?? mr.project_id,
+      branch: mr.target_branch,
+      sha: mr.merge_commit_sha || mr.squash_commit_sha || mr.diff_refs?.head_sha || mr.sha,
+      url: mr.web_url,
+    }
+  }
+
+  async getTargetPipeline(projectId: number, branch: string, sha: string) {
+    const params = new URLSearchParams({ ref: branch, sha, order_by: 'id', sort: 'desc' })
+    const pipelines = (await this.list<BranchPipeline>('/projects/' + projectId + '/pipelines?' + params))
+      .filter(pipeline => pipeline.ref === branch && pipeline.sha === sha)
+    const pipeline = pipelines.find(pipeline => pipeline.source === 'push') ?? pipelines[0]
+    return pipeline ? { ...pipeline, url: pipeline.web_url } : null
+  }
+
+  closeIssue({ projectId, iid }: ProjectItemRef) {
+    return invoke<void>('gitlab_close_issue', { base: this.settings.base, projectId, iid })
+  }
+
+  getMergeReadiness({ projectId, iid }: ProjectItemRef) {
+    return invoke<string | null>('gitlab_merge_readiness', { base: this.settings.base, projectId, iid })
+  }
+
+  merge({ projectId, iid }: ProjectItemRef, expectedSha: string) {
+    return invoke<void>('gitlab_merge', { base: this.settings.base, projectId, iid, expectedSha })
+  }
+
+  requestReview(mrUrl: string, iid: number, reviewerId: number) {
+    const base = new URL(this.settings.base)
+    const target = new URL(mrUrl)
+    const prefix = base.pathname.replace(/\/$/, '') + '/'
+    const suffix = '/-/merge_requests/' + iid
+    const path = target.pathname.replace(/\/$/, '')
+    if (target.origin !== base.origin || !path.startsWith(prefix) || !path.endsWith(suffix))
+      throw new Error('O link do MR não corresponde à conexão GitLab.')
+    const projectPath = decodeURIComponent(path.slice(prefix.length, -suffix.length))
+    if (!projectPath.includes('/')) throw new Error('Não foi possível identificar o projeto deste MR.')
+    return invoke<void>('gitlab_request_review', { base: this.settings.base, projectPath, iid, reviewerId })
+  }
+
+  async getPipeline({ projectId, iid }: ProjectItemRef): Promise<Pipeline | null> {
+    const mr = await this.get<GitLabMR>('/projects/' + projectId + '/merge_requests/' + iid)
+    const pipeline = mr.head_pipeline
+    return pipeline ? this.withJobs(pipeline.project_id ?? projectId, pipeline) : null
+  }
+
+  async getPipelineById(projectId: number, id: number) {
+    const pipeline = await this.get<GitLabPipeline>('/projects/' + projectId + '/pipelines/' + id)
+    return this.withJobs(projectId, pipeline)
+  }
+
+  private async withJobs(projectId: number, pipeline: GitLabPipeline): Promise<Pipeline> {
+    const path = '/projects/' + projectId + '/pipelines/' + pipeline.id
+    const [jobs, triggers] = await Promise.all([
+      this.list<GitLabJob>(path + '/jobs'),
+      this.list<GitLabJob>(path + '/trigger_jobs').catch(error => {
+        if (String(error) !== 'GitLab retornou HTTP 404.') throw error
+        return this.list<GitLabJob>(path + '/bridges')
+      }),
+    ])
+    return {
+      id: pipeline.id, projectId, status: pipeline.status, url: pipeline.web_url, branch: pipeline.ref, sha: pipeline.sha,
+      jobs: [...new Map([...jobs, ...triggers].map(job => [job.id, job])).values()].map(job => ({
+        id: job.id, name: job.name, stage: job.stage, status: job.status,
+        allowFailure: job.allow_failure, url: job.web_url ?? job.downstream_pipeline?.web_url,
+      })),
+    }
+  }
+
+  async snapshot(): Promise<WorkSnapshot> {
+    const user = await this.getCurrentUser()
+    const [reviews, authored, issues, ...groups] = await Promise.all([
+      this.getMergeRequestsForReview(user),
+      this.getMyMergeRequests(),
+      this.getMyAssignedIssues(user),
+      ...this.settings.groupIds.map(id => this.list<{ id: number }>('/groups/' + id + '/projects?include_subgroups=true&with_shared=false')),
+    ] as const)
+    const projectIds = new Set([...this.settings.projectIds, ...groups.flatMap(group => group.map(project => project.id))])
+    const filtered = this.settings.projectIds.length + this.settings.groupIds.length > 0
+    const inScope = (item: GitLabItem) => !filtered || projectIds.has(item.project_id)
+    const mine = new Set(authored.map(mr => mr.id))
+    const reviewIds = new Set(reviews.map(mr => mr.id))
+    const candidates = [...new Map([...reviews, ...authored].filter(inScope).map(mr => [mr.id, mr])).values()]
+    const mergeRequests: WorkSnapshot['mergeRequests'] = []
+    for (let i = 0; i < candidates.length; i += 4) {
+      const batch = await Promise.all(candidates.slice(i, i + 4).map(async mr => {
+        const path = '/projects/' + mr.project_id + '/merge_requests/' + mr.iid
+        const own = mine.has(mr.id)
+        const details = await this.get<GitLabMR>(path).catch(() => mr)
+        const draft = Boolean(details.draft ?? details.work_in_progress ?? mr.draft ?? mr.work_in_progress)
+        const checkReview = reviewIds.has(mr.id) && !draft
+        const approval = checkReview
+          ? await this.get<{ approved_by: { user: User }[] }>(path + '/approvals').catch(() => null)
+          : null
+        return {
+          ...toWorkItem({ ...mr, ...details }), projectId: mr.project_id, draft, isMine: own,
+          reviewers: (details.reviewers ?? mr.reviewers ?? []).map((reviewer): Reviewer => ({
+            id: reviewer.id, name: reviewer.name?.trim() || reviewer.username, avatarUrl: reviewer.avatar_url ?? undefined,
+          })),
+          needsReview: Array.isArray(approval?.approved_by) && !approval.approved_by.some(entry => entry.user.id === user.id),
+          reviewCheckFailed: checkReview && !Array.isArray(approval?.approved_by),
+          changes: details.detailed_merge_status === 'requested_changes' && own ? 'requested' as const
+            : own && details.blocking_discussions_resolved === false ? 'discussions' as const : null,
+          pipelineFailed: own && this.getPipelineStatus(details) === 'failed',
+          pipelineStatus: this.getPipelineStatus(details),
+          pipelineUrl: details.head_pipeline?.web_url,
+          pipelineId: details.head_pipeline?.id,
+          pipelineProjectId: details.head_pipeline?.project_id,
+        }
+      }))
+      mergeRequests.push(...batch)
+    }
+    return {
+      username: user.username, mergeRequests,
+      issues: issues.filter(inScope).map(issue => ({ ...toWorkItem(issue), dueDate: issue.due_date ?? null })),
+    }
+  }
+}

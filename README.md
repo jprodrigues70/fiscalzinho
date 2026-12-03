@@ -1,0 +1,65 @@
+# Fiscalzinho
+
+O Fiscalzinho é um pequeno companheiro de desktop que mostra quando algo no GitLab precisa da sua atenção. O contador expande para uma lista de revisões pendentes, mudanças em seus MRs, pipelines com falha e issues atribuídas com prazo próximo ou vencido.
+
+O painel tem três abas, **Meus MRs**, **MRs de outros** e **Issues**, cada uma com seu próprio contador de ações.
+
+Nos MRs, **Revisar no Codex** abre um chat local no Codex Desktop com o pedido de revisão preenchido. Envie o pedido no Codex quando estiver pronto. Para MRs privados, o Codex precisa ter acesso ao projeto ou ao diff.
+
+Edite o pedido em **Configurações → Mensagem de revisão no Codex**. Use `{{mr_iid}}` para o número do MR e `{{mr_url}}` para o link. Nas issues, **Resolver com Codex** preenche um pedido de implementação com o link da issue.
+
+Os cards dos MRs mostram o pipeline do commit atual como uma sequência de indicadores conectados, um por job. Selecione um indicador para abrir a lista por etapa com aquele job destacado. Os detalhes abrem no GitLab quando há um link disponível.
+
+Os cards mostram a miniatura ou as iniciais do autor. Passe o mouse ou use Tab para consultar o nome.
+
+```text
+      ···            Fiscalzinho                 − ×
+       3             Precisa de você
+    Crítico          MR !804 · O último pipeline falhou [Abrir]
+```
+
+## Executar no Windows
+
+Instale Node.js 22.12+, Rust estável com a toolchain MSVC, Visual Studio Build Tools com **Desenvolvimento para desktop com C++** e o WebView2. [Pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/)
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Para experimentar com dados fictícios, defina `$env:VITE_USE_MOCK_GITLAB = 'true'` antes de iniciar. Para testar somente a interface de demonstração no navegador, use `npm run dev` com a mesma variável. Execute `npm test` para testar as regras, `npm run build` para compilar o frontend ou `npm run tauri build` para gerar o instalador NSIS no Windows.
+
+## Configuração
+
+Em **Configurações → Conexões GitLab**, cadastre uma conexão por URL base, cada uma com seu token pessoal de escopo `read_api`. Separe vários IDs de projetos ou grupos por vírgula em cada conexão. Os filtros incluem os subgrupos. Com os campos vazios, o Fiscalzinho consulta todos os projetos acessíveis naquela instância. Os tokens ficam no cofre de credenciais do sistema.
+
+O painel reúne as pendências de todas as conexões e permite filtrar por instância. A configuração de uma única instância continua disponível após atualizar.
+
+O painel começa em **MRs de outros**, com o filtro **Ready**. Use **Draft** para rascunhos, **Todos** para combinar os dois estados e a busca para localizar itens por título, número, projeto ou pessoa. As abas incluem MRs abertos e issues abertas dentro do escopo monitorado. O contador do widget continua contando as pendências.
+
+Clique em **Fechar issue** para fechar uma issue no GitLab. O avatar de um revisor associado solicita uma nova revisão ao ser acionado. Essas ações precisam de um token com escopo `api` e da permissão correspondente na instância.
+
+O check ao lado do autor abre a confirmação de merge. Ele é habilitado quando o GitLab permite o merge, os revisores terminaram e não há tarefas, discussões ou pipelines pendentes. O Fiscalzinho revalida o MR e o commit antes de enviar o merge com um token de escopo `api`.
+
+O Fiscalzinho usa as notificações do Windows para mudanças em MRs e issues monitorados e para transições de status dos pipelines. A primeira consulta estabelece a lista de referência. Depois de um merge, o pipeline é procurado pelo commit e pela branch de destino, como `master` ou `main`, mesmo após o MR sair da lista. Acompanhamentos pendentes sobrevivem a reinícios e duram até o primeiro sucesso ou sete dias. Pausar o monitoramento também pausa as notificações.
+
+Em **Configurações → Verificação automática**, ajuste o intervalo entre consultas em segundos. O padrão é 300 segundos e o mínimo é 30.
+
+O botão **Notificações** abre a central de avisos com filtro de não lidos e atalhos para MRs, issues e pipelines. No Windows, clique no aviso ou use **Abrir MR**, **Abrir issue** ou **Abrir pipeline** para abrir o item no navegador.
+
+Em **Configurações → Notificações**, escolha quais eventos geram avisos no Windows e na central. Os eventos de pipeline do MR e pós-merge têm controles separados. Os eventos estão ativos por padrão. O botão **Testar notificação** envia um exemplo interativo.
+
+Mudanças no mesmo pipeline atualizam o aviso existente. Falhas de pipeline, revisões que precisam de você e issues vencidas podem aparecer como banners. As demais atualizações ficam na central e no histórico do Windows.
+
+Em um job que falhou, **Investigar com Codex** abre uma conversa com o job, a etapa, o pipeline, o MR e a branch e o commit quando o GitLab os fornece. Use **Ver jobs** em avisos de pipeline para inspecionar a execução exata, inclusive após o merge.
+
+Use **Ctrl+Alt+F** para abrir ou recolher o painel. No painel, use **Tab** para chegar à lista, **↑** e **↓** para navegar entre os itens e **Enter** para abrir o item focado no GitLab.
+
+Arraste o canto inferior direito para redimensionar o painel aberto. Ao recolher, o widget retorna à posição em que estava. O tamanho escolhido é mantido enquanto o aplicativo estiver rodando.
+
+Arraste pelas reticências para posicionar o widget. O botão × oculta a janela. Na bandeja é possível exibir o Fiscalzinho, atualizar, pausar por uma hora, abrir as configurações ou sair. Prazo próximo significa até três dias corridos, incluindo hoje.
+
+## Código
+
+React apresenta os `ActionItem` calculados pela engine em `src/rules`. O cliente em `src/services/gitlab` pagina a API oficial e converte as respostas para o domínio. O detalhe do MR fornece o pipeline principal e os sinais de mudanças solicitadas ou discussões bloqueantes. Os sinais de revisão disponíveis variam por versão e edição do GitLab. O código em `src-tauri` cuida da bandeja, do cofre, do transporte HTTP e da integração com o navegador padrão.
+

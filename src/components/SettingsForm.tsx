@@ -1,0 +1,223 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { notificationEnabled, notificationGroups, type NotificationEvent, type NotificationPreferences } from '../domain/notifications'
+import { message, mock } from '../hooks/usePolling'
+import { defaultReviewTemplate } from '../services/codexReview'
+import { GitLabClient } from '../services/gitlab/client'
+import { defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseIds,
+  parsePollingSeconds, saveSettings, type GitLabConnection, type Settings } from '../storage/settings'
+import { ErrorNotice } from './ErrorNotice'
+
+function connectionDraft(connection: GitLabConnection, id: number) {
+  return { id, base: connection.base, projects: connection.projectIds.join(', '), groups: connection.groupIds.join(', '), token: '' }
+}
+
+type ConnectionDraft = ReturnType<typeof connectionDraft>
+type SettingsPage = 'menu' | 'connections' | 'monitoring' | 'notifications' | 'codex'
+const sections = [
+  { id: 'connections', title: 'Conexões GitLab', icon: '↔' },
+  { id: 'monitoring', title: 'Verificação automática', icon: '◷' },
+  { id: 'notifications', title: 'Notificações', icon: '◉' },
+  { id: 'codex', title: 'Codex', icon: '‹›' },
+] as const
+const eventIds = notificationGroups.flatMap(group => group.events.map(event => event.id))
+
+export function SettingsForm({ settings, onSave, onCancel }: {
+  settings: Settings | null
+  onSave: (value: Settings) => void
+  onCancel?: () => void
+}) {
+  const [drafts, setDrafts] = useState(() => (settings?.connections ?? [emptyConnection]).map(connectionDraft))
+  const [page, setPage] = useState<SettingsPage>(() => !settings && !mock ? 'connections' : 'menu')
+  const [notificationEvents, setNotificationEvents] = useState<NotificationPreferences>(settings?.notificationEvents ?? {})
+  const heading = useRef<HTMLHeadingElement>(null)
+  const nextId = useRef(drafts.length)
+  const newUrlInput = useRef<HTMLInputElement>(null)
+  const [reviewTemplate, setReviewTemplate] = useState(settings?.reviewTemplate ?? defaultReviewTemplate)
+  const [pollingSeconds, setPollingSeconds] = useState(String(settings?.pollingSeconds ?? defaultPollingSeconds))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notificationTest, setNotificationTest] = useState('')
+  const savedBases = new Set(settings?.connections.map(connection => connection.base))
+  const enabledCount = eventIds.filter(event => notificationEnabled(notificationEvents, event)).length
+  const summaries = {
+    connections: drafts.length === 1 ? '1 conexão' : drafts.length + ' conexões',
+    monitoring: Number(pollingSeconds) >= 60 && Number(pollingSeconds) % 60 === 0
+      ? Number(pollingSeconds) / 60 + ' min' : (pollingSeconds || '—') + ' s',
+    notifications: enabledCount + ' de ' + eventIds.length + ' eventos',
+    codex: 'Mensagem de revisão',
+  }
+
+  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [page])
+
+  function toggleNotification(event: NotificationEvent) {
+    setNotificationEvents(previous => ({ ...previous, [event]: !notificationEnabled(previous, event) }))
+  }
+
+  function updateDraft(id: number, changes: Partial<ConnectionDraft>) {
+    setDrafts(previous => previous.map(draft => draft.id === id ? { ...draft, ...changes } : draft))
+  }
+
+  function addConnection() {
+    const id = nextId.current++
+    setDrafts(previous => [...previous, connectionDraft({ ...emptyConnection, base: '' }, id)])
+    requestAnimationFrame(() => newUrlInput.current?.focus())
+  }
+
+  async function testNotification() {
+    setNotificationTest('')
+    setError('')
+    try {
+      await invoke('notify_activity', {
+        title: 'Notificação de teste',
+        body: 'Abra o GitLab para testar a ação da notificação.',
+        context: 'Fiscalzinho',
+        url: 'https://gitlab.com/',
+        button: 'Abrir GitLab',
+      })
+      setNotificationTest('Notificação de teste enviada.')
+    } catch (error) {
+      setError('Não foi possível enviar a notificação: ' + message(error))
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    let errorPage: SettingsPage = 'monitoring'
+    try {
+      const interval = parsePollingSeconds(pollingSeconds)
+      errorPage = 'connections'
+      const tokens: [string, string][] = []
+      const bases = new Set<string>()
+      const connections = drafts.map(draft => {
+        const base = normalizeBase(draft.base)
+        if (bases.has(base)) throw new Error('A conexão ' + base + ' já está na lista. Reúna os IDs nessa conexão.')
+        bases.add(base)
+        const token = mock ? '' : draft.token.trim()
+        if (!mock && !token && !savedBases.has(base)) throw new Error('Informe um token pessoal para ' + base + '.')
+        if (token) tokens.push([base, token])
+        return { base, projectIds: parseIds(draft.projects), groupIds: parseIds(draft.groups) }
+      })
+      const next = {
+        connections,
+        reviewTemplate: reviewTemplate.trim() || defaultReviewTemplate,
+        pollingSeconds: interval,
+        notificationEvents,
+      }
+      const tokenByBase = new Map(tokens)
+      await Promise.all(connections.map(async connection => {
+        const token = tokenByBase.get(connection.base)
+        if (!token) return
+        try {
+          await new GitLabClient(connection, token).getCurrentUser()
+        } catch (error) {
+          throw new Error(connection.base + ' — ' + message(error))
+        }
+      }))
+      await saveSettings(next, tokens)
+      onSave(next)
+    } catch (error) {
+      setPage(errorPage)
+      setError(message(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <form className="settings-form" onSubmit={submit} onKeyDown={event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && page !== 'menu' && !busy) {
+      event.preventDefault()
+      setPage('menu')
+    }
+  }}>
+    <div className="settings-heading">
+      {page !== 'menu' && <button type="button" disabled={busy} className="text-button settings-back"
+        onClick={() => setPage('menu')}>‹ Configurações</button>}
+      <div className="page-heading">
+        <h1 ref={heading} tabIndex={-1}>{page === 'menu' ? 'Configurações' : sections.find(section => section.id === page)?.title}</h1>
+        {mock && <span className="subtle-badge">Demonstração</span>}
+      </div>
+    </div>
+    <div className="content settings-content" key={page}>
+      {page === 'menu' && <nav className="settings-menu" aria-label="Seções de configuração">
+        {sections.map(section => <button type="button" key={section.id} className="settings-row" disabled={busy}
+          onClick={() => setPage(section.id)}>
+          <span className={'settings-row-icon settings-' + section.id} aria-hidden="true">{section.icon}</span>
+          <span className="settings-row-title">{section.title}<small>{summaries[section.id]}</small></span>
+          <span className="settings-chevron" aria-hidden="true">›</span>
+        </button>)}
+      </nav>}
+
+      {page === 'monitoring' && <fieldset disabled={busy}>
+        <legend>Verificação automática</legend>
+        <label>Intervalo em segundos
+          <input type="number" min={minPollingSeconds} max={maxPollingSeconds} step={1} required
+            aria-describedby="polling-interval-help" value={pollingSeconds}
+            onChange={event => setPollingSeconds(event.target.value)} />
+        </label>
+        <p className="hint" id="polling-interval-help">Mínimo de 30 segundos. 300 segundos equivalem a 5 minutos.</p>
+        {isTauri() && <p className="hint">Atalho do painel <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd></p>}
+      </fieldset>}
+
+      {page === 'notifications' && <>
+        <p className="hint">Escolha os eventos que aparecem no Windows e na central do Fiscalzinho.</p>
+        {notificationGroups.map(group => <fieldset className="notification-preferences" key={group.title} disabled={busy}>
+          <legend>{group.title}</legend>
+          {group.events.map(({ id, label }) => <button key={id} type="button" role="switch" className="preference-switch"
+            aria-label={label} aria-checked={notificationEnabled(notificationEvents, id)}
+            onClick={() => toggleNotification(id)}>
+            <span>{label}</span><span className="switch-track" aria-hidden="true" />
+          </button>)}
+        </fieldset>)}
+        {isTauri() && <button type="button" disabled={busy} className="text-button notification-test"
+          onClick={() => void testNotification()}>Testar notificação</button>}
+        {notificationTest && <p role="status" className="hint">{notificationTest}</p>}
+      </>}
+
+      {page === 'connections' && <section className="connections-form" aria-label="Conexões GitLab">
+        <div className="connection-heading">
+          <button type="button" disabled={busy} onClick={addConnection}>+ Adicionar conexão</button>
+        </div>
+        {!drafts.length && <p className="hint">Nenhuma instância em monitoramento.</p>}
+        {drafts.map((draft, index) => <fieldset key={draft.id} disabled={busy}>
+          <legend>Conexão {index + 1}</legend>
+          <label>URL do GitLab<input type="url" required value={draft.base} placeholder="https://gitlab.exemplo.com"
+            ref={draft.id === nextId.current - 1 ? newUrlInput : undefined}
+            onChange={e => updateDraft(draft.id, { base: e.target.value })} /></label>
+          {!mock && <label>Token de acesso pessoal<input type="password" value={draft.token}
+            placeholder={savedBases.has(draft.base.trim().replace(/\/+$/, '')) ? 'Em branco mantém o token atual' : 'Escopo read_api'}
+            autoComplete="off" onChange={e => updateDraft(draft.id, { token: e.target.value })} /></label>}
+          <div className="field-row connection-scopes">
+            <label>IDs de projetos<input value={draft.projects} placeholder="Ex. 42, 73"
+              onChange={e => updateDraft(draft.id, { projects: e.target.value })} /></label>
+            <label>IDs de grupos<input value={draft.groups} placeholder="Ex. 12, 91"
+              onChange={e => updateDraft(draft.id, { groups: e.target.value })} /></label>
+          </div>
+          <p className="hint">Sem IDs, monitora os projetos acessíveis pelo token.</p>
+          {!mock && <p className="hint">Para fechar issues e pedir novas revisões, use um token com escopo <code>api</code>.</p>}
+          <button type="button" className="text-button remove-connection"
+            aria-label={'Remover conexão ' + (draft.base || index + 1)}
+            onClick={() => setDrafts(previous => previous.filter(item => item.id !== draft.id))}>Remover conexão</button>
+        </fieldset>)}
+      </section>}
+      {page === 'codex' && <fieldset disabled={busy}>
+        <legend>Codex</legend>
+        <label>Mensagem de revisão
+          <textarea rows={5} value={reviewTemplate} aria-describedby="review-template-help"
+            onChange={e => setReviewTemplate(e.target.value)} />
+        </label>
+        <p className="hint" id="review-template-help">
+          <code>{'{{mr_iid}}'}</code> insere o número e <code>{'{{mr_url}}'}</code> insere o link. Sem o campo de link, o endereço vai ao final.
+        </p>
+        <button type="button" className="text-button" onClick={() => setReviewTemplate(defaultReviewTemplate)}>Restaurar padrão</button>
+      </fieldset>}
+    </div>
+    {error && <ErrorNotice message={error} onDismiss={() => setError('')} className="form-feedback" />}
+    <div className="form-actions">
+      {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>}
+      <button className="primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar configuração'}</button>
+    </div>
+  </form>
+}
