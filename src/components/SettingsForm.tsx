@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { getVersion } from '@tauri-apps/api/app'
+import { version as buildVersion } from '../../src-tauri/tauri.conf.json'
 import { notificationEnabled, notificationGroups, type NotificationEvent, type NotificationPreferences } from '../domain/notifications'
 import { message, mock } from '../hooks/usePolling'
+import { PROJECT_URL, RELEASE_URL, type useAppUpdate } from '../hooks/useAppUpdate'
 import { defaultReviewTemplate } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
 import { GitHubClient } from '../services/githubClient'
@@ -19,7 +22,7 @@ function connectionDraft(connection: Connection) {
 }
 
 type ConnectionDraft = ReturnType<typeof connectionDraft>
-type SettingsPage = 'menu' | 'connections' | 'connection' | 'monitoring' | 'notifications' | 'codex' | 'appearance' | 'comments'
+type SettingsPage = 'menu' | 'connections' | 'connection' | 'monitoring' | 'notifications' | 'codex' | 'appearance' | 'comments' | 'about'
 const sections = [
   { id: 'appearance', title: 'Aparência', icon: '◐' },
   { id: 'connections', title: 'Conexões', icon: '↔' },
@@ -27,6 +30,7 @@ const sections = [
   { id: 'notifications', title: 'Notificações', icon: '◉' },
   { id: 'comments', title: 'Comentários no GitLab', icon: '✎' },
   { id: 'codex', title: 'Codex', icon: '‹›' },
+  { id: 'about', title: 'Sobre', icon: 'ⓘ' },
 ] as const
 const eventIds = notificationGroups.flatMap(group => group.events.map(event => event.id))
 
@@ -42,7 +46,7 @@ function connectionScopeSummary(connection: Connection) {
   return [projectIds.length ? projects : '', groupIds.length ? groups : ''].filter(Boolean).join(' · ')
 }
 
-export function SettingsForm({ settings, onSave, onCancel, appearance, systemScheme, onAppearancePreview, onAppearanceSave }: {
+export function SettingsForm({ settings, onSave, onCancel, appearance, systemScheme, onAppearancePreview, onAppearanceSave, appUpdate, onOpenLink }: {
   settings: Settings | null
   onSave: (value: Settings, stayInSettings?: boolean) => void
   onCancel?: () => void
@@ -50,6 +54,8 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
   systemScheme: Scheme
   onAppearancePreview: (preview: AppearancePreview | null) => void
   onAppearanceSave: (value: Appearance) => void
+  appUpdate: ReturnType<typeof useAppUpdate>
+  onOpenLink: (url: string) => Promise<void>
 }) {
   const connections = settings?.connections ?? []
   const [draft, setDraft] = useState<ConnectionDraft>(() => connectionDraft(emptyConnection))
@@ -64,6 +70,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notificationTest, setNotificationTest] = useState('')
+  const [appVersion, setAppVersion] = useState(buildVersion)
   const draftBase = draft.provider === 'github' ? githubBase : draft.base.trim().replace(/\/+$/, '')
   const pageTitle = page === 'menu' ? 'Configurações' : page === 'connection'
     ? editingBase ? 'Editar conexão' : 'Nova conexão'
@@ -77,9 +84,19 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     notifications: enabledCount + ' de ' + eventIds.length + ' eventos',
     codex: 'Mensagem de revisão',
     comments: 'Mensagem para MRs com conflito',
+    about: 'Versão, projeto no GitHub e atualizações',
   }
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [page])
+
+  useEffect(() => {
+    if (page !== 'about' || !isTauri()) return
+    let active = true
+    void getVersion().then(version => {
+      if (active) setAppVersion(version)
+    }).catch(console.debug)
+    return () => { active = false }
+  }, [page])
 
   function toggleNotification(event: NotificationEvent) {
     setNotificationEvents(previous => ({ ...previous, [event]: !notificationEnabled(previous, event) }))
@@ -181,7 +198,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || page === 'appearance' || page === 'connections') return
+    if (busy || page === 'appearance' || page === 'connections' || page === 'about') return
     setBusy(true)
     setError('')
     try {
@@ -231,6 +248,25 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
 
       {page === 'appearance' && <AppearanceSettings saved={appearance} system={systemScheme}
         onPreview={onAppearancePreview} onSave={onAppearanceSave} />}
+
+      {page === 'about' && <>
+        <fieldset>
+          <legend>Fiscalzinho</legend>
+          <p className="hint">Versão atual <strong>{appVersion}</strong></p>
+          <p className="hint">Acompanhe o código-fonte e as issues do projeto.</p>
+          <button type="button" className="text-button"
+            onClick={() => void onOpenLink(PROJECT_URL)}>jprodrigues70/fiscalzinho no GitHub ↗</button>
+        </fieldset>
+        <fieldset>
+          <legend>Atualizações</legend>
+          {appUpdate.enabled && <button type="button"
+            disabled={appUpdate.checkingManually || !!appUpdate.progress}
+            onClick={() => void appUpdate.checkManually()}>Buscar atualizações</button>}
+          <p className="hint" role="status">{appUpdate.manualStatus}</p>
+          <button type="button" className="text-button"
+            onClick={() => void onOpenLink(RELEASE_URL)}>Consultar versões no GitHub ↗</button>
+        </fieldset>
+      </>}
 
       {page === 'monitoring' && <fieldset disabled={busy}>
         <legend>Verificação automática</legend>
@@ -344,7 +380,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     {page === 'connections' && onCancel && <div className="form-actions">
       <button type="button" disabled={busy} onClick={onCancel}>Concluir</button>
     </div>}
-    {page !== 'appearance' && page !== 'connections' && <div className="form-actions">
+    {page !== 'appearance' && page !== 'connections' && page !== 'about' && <div className="form-actions">
       {(page === 'connection' || onCancel) && <button type="button" disabled={busy}
         onClick={page === 'connection' ? goBack : onCancel}>Cancelar</button>}
       <button className="primary" disabled={busy}>{busy ? 'Salvando…' : page === 'connection' ? 'Salvar conexão' : 'Salvar configuração'}</button>

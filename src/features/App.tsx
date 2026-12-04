@@ -381,6 +381,7 @@ export function App() {
         <button type="button" className="primary" onClick={confirmConflictComment}>Publicar discussão</button></div>
     </div>}
     {view === 'settings' ? <SettingsForm settings={settings} onCancel={settings || mock ? () => setView('panel') : undefined}
+      appUpdate={appUpdate} onOpenLink={open}
       appearance={appearance} systemScheme={systemScheme} onAppearancePreview={setAppearancePreview} onAppearanceSave={updateAppearance}
       onSave={(value, stayInSettings) => { setSettings(value); if (!stayInSettings) setView('panel') }} />
       : view === 'notifications' ? <NotificationCenter entries={history} onBack={() => setView('panel')}

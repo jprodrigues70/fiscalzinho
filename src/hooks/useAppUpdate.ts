@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 
 const CHECK_INTERVAL = 60 * 60 * 1000
-const RELEASE_URL = 'https://github.com/jprodrigues70/fiscalzinho/releases/latest'
+export const PROJECT_URL = 'https://github.com/jprodrigues70/fiscalzinho'
+export const RELEASE_URL = PROJECT_URL + '/releases/latest'
 const usePackageManager = navigator.userAgent.includes('Linux')
 
 export function useAppUpdate(enabled: boolean) {
@@ -15,48 +16,69 @@ export function useAppUpdate(enabled: boolean) {
   const [error, setError] = useState('')
   const current = useRef<Update | null>(null)
   const installing = useRef(false)
+  const pendingCheck = useRef<Promise<string | null> | null>(null)
+  const [manualStatus, setManualStatus] = useState('')
+  const [checkingManually, setCheckingManually] = useState(false)
+
+  const refresh = useCallback(() => {
+    pendingCheck.current ??= (async () => {
+      const found = await check({ timeout: 15_000 })
+      if (!found) return null
+      const version = found.version
+      if (installing.current || version === current.current?.version) {
+        await found.close()
+        return version
+      }
+      const previous = current.current
+      current.current = found
+      setUpdate(found)
+      setError('')
+      if (previous) void previous.close().catch(console.error)
+      void invoke('notify_activity', {
+        title: 'Fiscalzinho · Nova versão disponível',
+        body: 'A versão ' + version + ' está pronta. Abra o Fiscalzinho para atualizar.',
+        url: RELEASE_URL,
+        context: 'Atualização do Fiscalzinho',
+        button: 'Ver versão',
+      }).catch(console.error)
+      return version
+    })().finally(() => { pendingCheck.current = null })
+    return pendingCheck.current
+  }, [])
 
   useEffect(() => {
     if (!enabled) return
-    let active = true
-    let checking = false
-
-    async function refresh() {
-      if (checking || installing.current) return
-      checking = true
-      try {
-        const found = await check({ timeout: 15_000 })
-        if (!found) return
-        if (!active || installing.current || found.version === current.current?.version) {
-          await found.close()
-          return
-        }
-        const previous = current.current
-        current.current = found
-        setUpdate(found)
-        setError('')
-        if (previous) void previous.close().catch(console.error)
-        void invoke('notify_activity', {
-          title: 'Fiscalzinho · Nova versão disponível',
-          body: 'A versão ' + found.version + ' está pronta. Abra o Fiscalzinho para atualizar.',
-          url: RELEASE_URL,
-          context: 'Atualização do Fiscalzinho',
-          button: 'Ver versão',
-        }).catch(console.error)
-      } catch (failure) {
+    function checkAutomatically() {
+      if (installing.current) return
+      void refresh().catch(failure => {
         console.debug('Não foi possível consultar a atualização do Fiscalzinho.', failure)
-      } finally {
-        checking = false
-      }
+      })
     }
 
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), CHECK_INTERVAL)
-    return () => {
-      active = false
-      window.clearInterval(timer)
+    checkAutomatically()
+    const timer = window.setInterval(checkAutomatically, CHECK_INTERVAL)
+    return () => window.clearInterval(timer)
+  }, [enabled, refresh])
+
+  async function checkManually() {
+    if (!enabled || installing.current) return
+    setCheckingManually(true)
+    setManualStatus('Buscando atualizações…')
+    try {
+      const version = await refresh()
+      if (version) {
+        setDismissed('')
+        setManualStatus('Versão ' + version + ' disponível.')
+      } else {
+        setManualStatus('Você está usando a versão mais recente.')
+      }
+    } catch (failure) {
+      console.debug('Não foi possível consultar a atualização do Fiscalzinho.', failure)
+      setManualStatus('Não foi possível buscar atualizações. Tente novamente ou consulte as versões no GitHub.')
+    } finally {
+      setCheckingManually(false)
     }
-  }, [enabled])
+  }
 
   async function install() {
     if (!update || installing.current) return
@@ -89,6 +111,10 @@ export function useAppUpdate(enabled: boolean) {
   }
 
   return {
+    enabled,
+    checkingManually,
+    checkManually,
+    manualStatus,
     version: update?.version,
     visible: !!update && dismissed !== update.version,
     progress,
