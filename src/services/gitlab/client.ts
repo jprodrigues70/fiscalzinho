@@ -25,6 +25,7 @@ interface GitLabMR extends GitLabItem {
   head_pipeline?: GitLabPipeline | null
   reviewers?: GitLabReviewer[]
   state?: string
+  source_branch?: string
   target_branch?: string
   target_project_id?: number
   merge_commit_sha?: string | null
@@ -259,6 +260,7 @@ export class GitLabClient {
           : null
         return {
           ...toWorkItem({ ...mr, ...details }), projectId: mr.project_id, draft, isMine: own,
+          sourceBranch: details.source_branch ?? mr.source_branch,
           hasConflicts: hasMergeConflicts({ ...mr, ...details }),
           reviewers: (details.reviewers ?? mr.reviewers ?? []).map((reviewer): Reviewer => ({
             id: reviewer.id, name: reviewer.name?.trim() || reviewer.username, avatarUrl: reviewer.avatar_url ?? undefined,

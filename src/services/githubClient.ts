@@ -183,6 +183,7 @@ export class GitHubClient {
     const reviewers = pull.requested_reviewers ?? []
     return {
       ...workItem(pull, project, projectId),
+      sourceBranch: ref,
       draft: pull.draft, isMine: pull.user?.id === user.id,
       needsReview: reviewers.some(reviewer => reviewer.id === user.id),
       reviewers: reviewers.map(reviewer => ({ ...author(reviewer), id: reviewer.id })),

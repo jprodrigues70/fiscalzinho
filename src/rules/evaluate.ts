@@ -22,6 +22,7 @@ export function evaluate(snapshot: WorkSnapshot, now = new Date(), includeOpen =
     const section = mr.isMine ? 'my_merge_requests' : 'other_merge_requests'
     const target = {
       projectId: mr.projectId, iid: mr.iid, draft: mr.draft, reviewers: mr.reviewers ?? [],
+      ...(mr.sourceBranch && { sourceBranch: mr.sourceBranch }),
       ...(mr.hasConflicts && { hasConflicts: true }),
     }
     const previousCount = items.length

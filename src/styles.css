@@ -178,6 +178,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 .merge-confirmation { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
 .merge-confirmation > div { display: flex; justify-content: flex-end; gap: 6px; }
 .action-card h2 { margin-top: 6px; color: var(--ink); font-size: 1.1538rem; line-height: 1.25; font-weight: 670; letter-spacing: -.012em; }
+.source-branch { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 0.8462rem; }
+.source-branch code { min-width: 0; user-select: text; }
+.copy-branch { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; }
+.copy-branch span { position: relative; width: 14px; height: 14px; }
+.copy-branch span::before, .copy-branch span::after {
+  content: ''; position: absolute; width: 9px; height: 9px; border: 1px solid currentColor; border-radius: 2px;
+}
+.copy-branch span::before { top: 0; left: 0; }
+.copy-branch span::after { right: 0; bottom: 0; background: var(--raised); }
 .item-reason { display: flex; align-items: baseline; gap: 7px; color: var(--tone); margin-top: 6px; font-size: 0.9231rem; }
 .item-reason .dot { transform: translateY(-1px); }
 .item-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 0.8462rem; }

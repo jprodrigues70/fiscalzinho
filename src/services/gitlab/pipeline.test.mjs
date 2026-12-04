@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { jobsByStage } from '../../domain/pipeline.ts'
+import { evaluate } from '../../rules/evaluate.ts'
 import { GitLabClient } from './client.ts'
 
 it('retorna MRs quando as issues falham e retorna issues quando os MRs falham', async () => {
@@ -16,7 +17,7 @@ it('retorna MRs quando as issues falham e retorna issues quando os MRs falham', 
       }
       if (path.startsWith('/merge_requests?')) {
         if (!issuesFail) throw failure
-        return { data: [item] }
+        return { data: [{ ...item, source_branch: 'feature/conciliacao' }] }
       }
       if (path === '/projects/10/merge_requests/2') return { data: { ...item, draft: true } }
       assert.fail(path)
@@ -27,6 +28,7 @@ it('retorna MRs quando as issues falham e retorna issues quando os MRs falham', 
     const withMergeRequests = await client.snapshot()
     assert.deepEqual(withMergeRequests.failures, { issues: failure })
     assert.deepEqual(withMergeRequests.mergeRequests.map(mr => mr.id), [1])
+    assert.equal(evaluate(withMergeRequests, new Date(), true)[0].mergeRequest.sourceBranch, 'feature/conciliacao')
 
     issuesFail = false
     const withIssues = await client.snapshot()

@@ -43,6 +43,7 @@ export interface ProjectItemRef {
 
 export interface MergeRequestInfo extends ProjectItemRef {
   draft: boolean
+  sourceBranch?: string
   hasConflicts?: boolean
   reviewers: Reviewer[]
 }
@@ -61,6 +62,7 @@ export interface WorkItem {
 }
 
 export interface MergeRequest extends WorkItem {
+  sourceBranch?: string
   checks?: Pipeline
   checkSignature?: string
   reviewers?: Reviewer[]

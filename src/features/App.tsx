@@ -174,6 +174,17 @@ export function App() {
     return () => { void subscription.then(unlisten => unlisten()).catch(console.error) }
   }, [refresh, setPause, settings])
 
+  async function copyBranch(branch: string) {
+    try {
+      await navigator.clipboard.writeText(branch)
+      setShellError('')
+      setFeedback('Branch copiado.')
+    } catch {
+      setFeedback('')
+      setShellError('Não foi possível copiar o branch.')
+    }
+  }
+
   async function open(url: string) {
     setShellError('')
     try {
@@ -476,6 +487,14 @@ export function App() {
                   aria-label={'Abrir ' + item.reference + (item.provider === 'github' ? ' no GitHub' : ' no GitLab')}>↗</button>
               </div>
               <h2>{item.title}</h2>
+              {item.mergeRequest?.sourceBranch && <div className="source-branch">
+                <code>{item.mergeRequest.sourceBranch}</code>
+                <button type="button" className="copy-branch" value={item.mergeRequest.sourceBranch}
+                  title="Copiar branch" aria-label={'Copiar branch de ' + item.reference}
+                  onClick={event => void copyBranch(event.currentTarget.value)}>
+                  <span aria-hidden="true" />
+                </button>
+              </div>}
               {item.mergeRequest?.draft && <span className="draft-label">Draft</span>}
               {item.mergeRequest?.hasConflicts && <span className="draft-label conflict-label">Conflito de merge</span>}
               <p className="item-reason"><i className="dot" /><span>{item.reason}
