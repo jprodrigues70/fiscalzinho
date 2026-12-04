@@ -382,7 +382,7 @@ export function App() {
     </div>}
     {view === 'settings' ? <SettingsForm settings={settings} onCancel={settings || mock ? () => setView('panel') : undefined}
       appearance={appearance} systemScheme={systemScheme} onAppearancePreview={setAppearancePreview} onAppearanceSave={updateAppearance}
-      onSave={value => { setSettings(value); setView('panel') }} />
+      onSave={(value, stayInSettings) => { setSettings(value); if (!stayInSettings) setView('panel') }} />
       : view === 'notifications' ? <NotificationCenter entries={history} onBack={() => setView('panel')}
         onRead={markNoticeRead} onReadAll={markNoticesRead} onOpen={url => void open(url)}
         onPipeline={openPipelineFromNotice} />
