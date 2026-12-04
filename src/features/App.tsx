@@ -341,7 +341,7 @@ export function App() {
     </button>
   </main>
 
-  return <main className="panel" onKeyDown={event => {
+  return <main className="panel" data-view={view} onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     if (view === 'pipeline') setView(pipelineTarget?.back ?? 'panel')
     else if (view === 'notifications') setView('panel')
