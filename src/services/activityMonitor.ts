@@ -168,11 +168,12 @@ export class ActivityMonitor {
       [...connection.projectIds].sort((a, b) => a - b), [...connection.groupIds].sort((a, b) => a - b),
       ...(connection.provider === 'github' ? [[...(connection.repositories ?? [])].sort()] : [])])
     const current = summarize(snapshot, actions)
+    const available = (entry: Entry) => !(entry.kind === 'mr' ? snapshot.failures?.mergeRequests : snapshot.failures?.issues)
     const previous = this.data.snapshots[key]
-    this.data.snapshots[key] = current
+    this.data.snapshots[key] = [...current, ...(previous ?? []).filter(entry => !available(entry))]
     const notices: ActivityNotice[] = []
     if (previous) {
-      const old = new Map(previous.map(entry => [itemKey(entry), entry]))
+      const old = new Map(previous.filter(available).map(entry => [itemKey(entry), entry]))
       for (const entry of current) {
         const before = old.get(itemKey(entry))
         old.delete(itemKey(entry))

@@ -133,15 +133,27 @@ export function usePolling(settings: Settings | null) {
             const { base } = connection
             if (result.status === 'fulfilled') {
               const { snapshot, actions } = result.value
+              const sectionFailures = snapshot.failures
+              const previous = cached.current.get(base) ?? []
+              const staleItems = previous.filter(item =>
+                item.section === 'issues' ? sectionFailures?.issues : sectionFailures?.mergeRequests)
+              if (sectionFailures?.mergeRequests) {
+                const stale = staleItems.some(item => item.section !== 'issues') ? ' Exibindo a última consulta.' : ''
+                failures.push(base + ' — MRs: ' + sectionFailures.mergeRequests + stale)
+              }
+              if (sectionFailures?.issues) {
+                const stale = staleItems.some(item => item.section === 'issues') ? ' Exibindo a última consulta.' : ''
+                failures.push(base + ' — Issues: ' + sectionFailures.issues + stale)
+              }
               if (!mock) notices.push(...activity.observe(connection, snapshot, actions))
               const closed = closedIssues.current.get(base)
-              if (closed) {
+              if (closed && !sectionFailures?.issues) {
                 const openIds = new Set(actions.map(issueKey))
                 for (const id of closed) if (!openIds.has(id)) closed.delete(id)
                 if (!closed.size) closedIssues.current.delete(base)
               }
-              cached.current.set(base, actions.filter(item => !closed?.has(issueKey(item))))
-              updated = true
+              cached.current.set(base, [...actions, ...staleItems].filter(item => !closed?.has(issueKey(item))))
+              updated ||= !sectionFailures?.mergeRequests || !sectionFailures?.issues
             } else {
               const stale = cached.current.has(base) ? ' Exibindo os dados da última consulta.' : ''
               failures.push(base + ' — ' + message(result.reason) + stale)

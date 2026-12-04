@@ -123,8 +123,15 @@ export class GitLabClient {
   getMyMergeRequests() {
     return this.list<GitLabMR>('/merge_requests?state=opened&scope=created_by_me')
   }
-  getMyAssignedIssues(user: User) {
-    return this.list<GitLabIssue>('/issues?state=opened&scope=all&assignee_id=' + user.id)
+  async getMyAssignedIssues(user: User) {
+    try {
+      return await this.list<GitLabIssue>('/issues?state=opened&scope=assigned_to_me')
+    } catch (error) {
+      if (String(error) !== 'GitLab retornou HTTP 400.') {
+        throw error
+      }
+      return this.list<GitLabIssue>('/issues?state=opened&scope=all&assignee_id=' + user.id)
+    }
   }
   getPipelineStatus(mr: GitLabMR) { return mr.head_pipeline?.status ?? null }
 
@@ -214,15 +221,28 @@ export class GitLabClient {
 
   async snapshot(): Promise<WorkSnapshot> {
     const user = await this.getCurrentUser()
-    const [reviews, authored, issues, ...groups] = await Promise.all([
-      this.getMergeRequestsForReview(user),
-      this.getMyMergeRequests(),
+    const [mergeRequests, issues, groups] = await Promise.allSettled([
+      Promise.all([this.getMergeRequestsForReview(user), this.getMyMergeRequests()]),
       this.getMyAssignedIssues(user),
-      ...this.settings.groupIds.map(id => this.list<{ id: number }>('/groups/' + id + '/projects?include_subgroups=true&with_shared=false')),
+      Promise.all(this.settings.groupIds.map(id => this.list<{ id: number }>('/groups/' + id + '/projects?include_subgroups=true&with_shared=false'))),
     ] as const)
-    const projectIds = new Set([...this.settings.projectIds, ...groups.flatMap(group => group.map(project => project.id))])
+    if (groups.status === 'rejected') throw groups.reason
+    const projectIds = new Set([...this.settings.projectIds, ...groups.value.flatMap(group => group.map(project => project.id))])
     const filtered = this.settings.projectIds.length + this.settings.groupIds.length > 0
     const inScope = (item: GitLabItem) => !filtered || projectIds.has(item.project_id)
+    const failures: WorkSnapshot['failures'] = {}
+    if (mergeRequests.status === 'rejected') failures.mergeRequests = String(mergeRequests.reason)
+    if (issues.status === 'rejected') failures.issues = String(issues.reason)
+    return {
+      username: user.username, failures,
+      mergeRequests: mergeRequests.status === 'fulfilled'
+        ? await this.describeMergeRequests(user, ...mergeRequests.value, inScope) : [],
+      issues: issues.status === 'fulfilled'
+        ? issues.value.filter(inScope).map(issue => ({ ...toWorkItem(issue), dueDate: issue.due_date ?? null })) : [],
+    }
+  }
+
+  private async describeMergeRequests(user: User, reviews: GitLabMR[], authored: GitLabMR[], inScope: (item: GitLabItem) => boolean) {
     const mine = new Set(authored.map(mr => mr.id))
     const reviewIds = new Set(reviews.map(mr => mr.id))
     const candidates = [...new Map([...reviews, ...authored].filter(inScope).map(mr => [mr.id, mr])).values()]
@@ -256,9 +276,6 @@ export class GitLabClient {
       }))
       mergeRequests.push(...batch)
     }
-    return {
-      username: user.username, mergeRequests,
-      issues: issues.filter(inScope).map(issue => ({ ...toWorkItem(issue), dueDate: issue.due_date ?? null })),
-    }
+    return mergeRequests
   }
 }

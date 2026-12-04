@@ -3,6 +3,64 @@ import { it } from 'node:test'
 import { jobsByStage } from '../../domain/pipeline.ts'
 import { GitLabClient } from './client.ts'
 
+it('retorna MRs quando as issues falham e retorna issues quando os MRs falham', async () => {
+  const item = { id: 1, iid: 2, project_id: 10, title: 'Item monitorado' }
+  const failure = 'GitLab retornou HTTP 503.'
+  let issuesFail = true
+  globalThis.window = { __TAURI_INTERNALS__: {
+    async invoke(_command, { path }) {
+      if (path === '/user') return { data: { id: 42, username: 'dev' } }
+      if (path.startsWith('/issues?')) {
+        if (issuesFail) throw failure
+        return { data: [item] }
+      }
+      if (path.startsWith('/merge_requests?')) {
+        if (!issuesFail) throw failure
+        return { data: [item] }
+      }
+      if (path === '/projects/10/merge_requests/2') return { data: { ...item, draft: true } }
+      assert.fail(path)
+    },
+  } }
+  try {
+    const client = new GitLabClient({ base: 'https://gitlab.example.com', projectIds: [10], groupIds: [] })
+    const withMergeRequests = await client.snapshot()
+    assert.deepEqual(withMergeRequests.failures, { issues: failure })
+    assert.deepEqual(withMergeRequests.mergeRequests.map(mr => mr.id), [1])
+
+    issuesFail = false
+    const withIssues = await client.snapshot()
+    assert.deepEqual(withIssues.failures, { mergeRequests: failure })
+    assert.deepEqual(withIssues.issues.map(issue => issue.id), [1])
+  } finally {
+    delete globalThis.window
+  }
+})
+
+it('repete a consulta de issues com o filtro legado após HTTP 400 em qualquer instância', async () => {
+  const paths = []
+  const assigned = '/issues?state=opened&scope=assigned_to_me&per_page=100&page=1'
+  const legacy = '/issues?state=opened&scope=all&assignee_id=42&per_page=100&page=1'
+  globalThis.window = { __TAURI_INTERNALS__: {
+    async invoke(_command, { path }) {
+      paths.push(path)
+      if (path === assigned) throw 'GitLab retornou HTTP 400.'
+      assert.equal(path, legacy)
+      return { data: [] }
+    },
+  } }
+  try {
+    for (const base of ['https://gitlab.com', 'https://gitlab.example.com']) {
+      paths.length = 0
+      const instance = new GitLabClient({ base })
+      assert.deepEqual(await instance.getMyAssignedIssues({ id: 42 }), [])
+      assert.deepEqual(paths, [assigned, legacy])
+    }
+  } finally {
+    delete globalThis.window
+  }
+})
+
 it('busca as páginas de jobs no projeto do pipeline e lê gatilhos de instâncias antigas', async () => {
   const paths = []
   const job = (id, stage) => ({

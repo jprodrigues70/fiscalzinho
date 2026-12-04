@@ -85,4 +85,5 @@ export interface WorkSnapshot {
   username: string
   mergeRequests: MergeRequest[]
   issues: Issue[]
+  failures?: Partial<Record<'mergeRequests' | 'issues', string>>
 }
