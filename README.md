@@ -1,113 +1,179 @@
-# Fiscalzinho
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="112" height="112" alt="Fiscalzinho">
+</p>
 
-**Um pequeno companheiro de desktop que fica de olho no que precisa da sua atenção no GitLab.**
+<h1 align="center">Fiscalzinho</h1>
 
-Você não deveria precisar manter várias abas do GitLab abertas só para descobrir se alguém está esperando sua revisão, se um pipeline falhou ou se uma issue está prestes a vencer.
+<p align="center">
+  <strong>Você cuida do código. O Fiscalzinho fica de olho no resto.</strong>
+</p>
 
-O Fiscalzinho traz essas informações para o desktop. Um widget compacto e flutuante mostra quantos itens precisam de você. Expanda o painel para entender o que aconteceu, abrir o item correspondente ou agir sem perder o fio do seu trabalho.
+<p align="center">
+  Um pequeno companheiro de desktop para acompanhar o GitLab e o GitHub<br>
+  e descobrir o que precisa da sua atenção, sem interromper seu trabalho.
+</p>
 
-**Menos troca de contexto. Menos revisões esquecidas. Mais tempo para desenvolver.**
+<p align="center">
+  <a href="https://github.com/jprodrigues70/fiscalzinho/releases/latest"><img alt="Baixar Fiscalzinho" src="https://img.shields.io/badge/Baixar%20Fiscalzinho-171717?style=for-the-badge&logo=github&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="#baixar">Instalação</a> ·
+  <a href="#o-que-ele-faz">Recursos</a> ·
+  <a href="#conectar-suas-contas">Configuração</a> ·
+  <a href="#experimentar-sem-conta">Experimentar</a>
+</p>
+
+<!-- Insira aqui um GIF curto do widget real: recolhido → pendência → painel → ação.
+<p align="center">
+  <img src="docs/media/fiscalzinho-demo.gif" alt="Fiscalzinho mostrando uma pendência e abrindo o painel" width="760">
+</p>
+-->
+
+## Menos abas. Menos pendências esquecidas
+
+Você está concentrado em uma implementação. Enquanto isso, alguém solicita sua revisão, um job falha, uma issue está prestes a vencer. Para descobrir tudo isso, você precisa interromper o que está fazendo e voltar ao GitLab ou ao GitHub.
+
+O Fiscalzinho faz esse acompanhamento por você.
+
+Ele fica discretamente no desktop, em um widget flutuante e animado, mostrando quantos itens precisam da sua atenção. Quando quiser saber mais, abra o painel: suas revisões, issues, pipelines e notificações estão ali, em um só lugar.
+
+**Não é mais um lugar para gerenciar seus projetos. É uma maneira de descobrir quando você precisa agir.**
+
+Acompanhe repositórios do GitHub e múltiplas instâncias do GitLab na mesma janela, sem precisar de um servidor próprio para rodar o Fiscalzinho.
 
 ## O que ele faz
 
-- **Merge requests:** acompanhe seus MRs e os de outras pessoas, identifique revisões pendentes e mudanças solicitadas e alterne entre MRs prontos e rascunhos.
-- **Issues:** acompanhe o trabalho atribuído a você e seus prazos. Issues com vencimento em até três dias corridos, incluindo hoje, são consideradas próximas do prazo.
-- **Pipelines:** inspecione jobs por etapa, acompanhe mudanças de status e continue monitorando pipelines da branch de destino após o merge, mesmo depois de reiniciar o aplicativo.
-- **Múltiplas instâncias do GitLab:** monitore várias conexões em um só lugar, com filtros opcionais por projeto e grupo.
-- **Notificações no desktop:** receba notificações configuráveis do Windows e consulte eventos em uma central de avisos.
-- **Ações rápidas:** solicite novas revisões, feche issues ou confirme merges elegíveis diretamente no painel, respeitando as permissões do GitLab.
-- **Codex Desktop:** inicie uma revisão, implementação ou investigação de pipeline com o contexto relevante já preparado.
+| | Recurso |
+| --- | --- |
+| 🔎 | **Saiba quem está esperando por você.** Acompanhe MRs e PRs, pedidos de revisão e solicitações de mudanças. Separe seus itens dos de outras pessoas, filtre rascunhos, pesquise e copie branches diretamente dos cards. |
+| ⚡ | **Descubra o que falhou.** Inspecione jobs do GitLab por etapa e checks e status do commit atual dos PRs do GitHub, sem precisar abrir várias abas. |
+| 🔄 | **Continue acompanhando depois do merge.** No GitLab, o Fiscalzinho monitora pipelines na branch de destino, inclusive após reiniciar o aplicativo. |
+| 📅 | **Não perca prazos.** Veja issues atribuídas a você, com destaque para vencidas e aquelas que vencem em até três dias corridos, incluindo hoje. |
+| 🔔 | **Receba apenas os avisos que escolher.** Personalize eventos, filtre notificações não lidas e, no Windows, abra o item correspondente diretamente pela notificação do sistema. |
+| ✅ | **Resolva pequenas pendências sem sair do painel.** No GitLab, solicite nova revisão, feche issues, abra discussões sobre conflitos ou confirme merges elegíveis. |
+| 🎨 | **Deixe o Fiscalzinho com a sua cara.** Mova o widget, redimensione o painel, pause o monitoramento pela bandeja e personalize cores e tipografia com prévia ao vivo e temas compartilháveis. |
 
-O Fiscalzinho foi pensado para complementar o GitLab, não substituí-lo. O widget destaca o trabalho que precisa de atenção; o painel expandido também apresenta MRs e issues abertos dentro do escopo monitorado.
+## Da pendência à ação, com o Codex
 
-<!-- Adicionar um screenshot real ou GIF curto do widget recolhido e do painel expandido quando disponível. -->
+Encontrar um problema é só o começo. O Fiscalzinho também prepara o próximo passo.
 
-## Monitorar repositórios do GitHub
+Com a integração ao **Codex Desktop**, você pode abrir um chat com um pedido contextualizado para:
 
-Em **Configurações → Conexões**, adicione uma conexão, escolha **GitHub** e informe os repositórios no formato `dono/repositório`. Use um token pessoal de acesso restrito a esses repositórios, com permissões de leitura **Pull requests**, **Issues**, **Checks** e **Commit statuses**. O token fica no cofre do sistema.
+- revisar um merge request do GitLab;
+- implementar uma issue do GitLab;
+- investigar um job com falha no GitLab.
 
-Os PRs abertos, as issues e os checks do commit atual de cada PR aparecem junto dos itens do GitLab. O filtro de origem alterna entre os serviços quando ambos estão configurados. Os avisos de PRs e checks usam as mesmas preferências de verificação e notificações. Para ações de escrita no GitHub, abra o item pelo botão de link.
+Você pode personalizar o pedido de revisão em **Configurações → Codex**. Para trabalhar com itens privados, o Codex precisa ter acesso ao conteúdo correspondente.
 
-## Publicar uma versão para Windows e Linux
+<!-- Uma captura real ou GIF da integração com o Codex pode entrar aqui. -->
 
-1. Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`.
-2. Faça o commit dessas mudanças e envie a tag correspondente, como `v0.15.0`.
-3. O workflow **Publicar Fiscalzinho** valida a versão, executa os testes e publica o instalador Windows x64, o pacote Debian amd64, as assinaturas e o manifesto no GitHub Releases.
+## Baixar
 
-O workflow usa o secret de repositório `TAURI_SIGNING_PRIVATE_KEY` e aceita o secret opcional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Guarde uma cópia segura da chave privada usada na primeira publicação. As instalações existentes verificam as próximas versões com a chave pública já embutida no app.
+Escolha seu sistema e comece a usar o Fiscalzinho.
 
-O Fiscalzinho verifica novas versões ao abrir e a cada hora. No Windows, instale pelo botão **Atualizar agora**. No Linux, **Baixar pacote .deb** abre a versão mais recente para instalar pelo gerenciador de pacotes. Quem usa a versão 0.14.0 ou anterior precisa instalar uma vez pelo [GitHub Releases](https://github.com/jprodrigues70/fiscalzinho/releases/latest).
+| Sistema | Download | Instalação |
+| --- | --- | --- |
+| **Windows x64** | [Instalador `.exe` — v0.17.8][windows] | Execute o instalador. |
+| **Debian, Ubuntu e Linux Mint (x86-64)** | [Pacote `.deb` — v0.17.8][linux] | Abra o arquivo no instalador de pacotes. |
+| **macOS Apple Silicon (arm64)** | [Prévia `.dmg`][macos-arm] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
+| **macOS Intel (x86_64)** | [Prévia `.dmg`][macos-intel] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
 
-## Instalar no Debian, Ubuntu e Linux Mint
+[Versão estável mais recente][latest] · [Histórico de versões][releases] · [Prévias para macOS][macos-workflow]
 
-Baixe o arquivo `_amd64.deb` do [GitHub Releases](https://github.com/jprodrigues70/fiscalzinho/releases/latest) e abra-o no instalador de pacotes da distribuição. No terminal, use `sudo apt install ./Fiscalzinho_<versão>_amd64.deb` com o nome do arquivo baixado. As bases de compatibilidade são Debian 12, Ubuntu 22.04 e Linux Mint 21, em máquinas x86-64.
+<details>
+<summary>Compatibilidade e atualizações</summary>
 
-## Testar no macOS
+**Linux:** as bases de compatibilidade são Debian 12, Ubuntu 22.04 e Linux Mint 21. Se preferir instalar pelo terminal, rode na pasta do download:
 
-O workflow [Gerar prévia para macOS](https://github.com/jprodrigues70/fiscalzinho/actions/workflows/macos-preview.yml) gera dois arquivos `.dmg` a cada tag de versão e aceita execução manual. Baixe o artefato `arm64` para Apple Silicon ou `x86_64` para Intel. Abra a imagem e arraste o Fiscalzinho para Aplicativos.
-
-As prévias usam assinatura ad hoc e ficam nos artefatos do GitHub Actions. O macOS pode exigir confirmação em Privacidade e Segurança na primeira abertura. Para testar outra versão, baixe o novo instalador.
-
-O Fiscalzinho é um pequeno companheiro de desktop que mostra quando algo no GitLab precisa da sua atenção. O contador expande para uma lista de revisões pendentes, mudanças em seus MRs, pipelines com falha e issues atribuídas com prazo próximo ou vencido.
-
-O painel tem três abas, **Meus MRs**, **MRs de outros** e **Issues**, cada uma com seu próprio contador de ações.
-
-Nos MRs, **Revisar no Codex** abre um chat local no Codex Desktop com o pedido de revisão preenchido. Envie o pedido no Codex quando estiver pronto. Para MRs privados, o Codex precisa ter acesso ao projeto ou ao diff.
-
-Edite o pedido em **Configurações → Mensagem de revisão no Codex**. Use `{{mr_iid}}` para o número do MR e `{{mr_url}}` para o link. Nas issues, **Resolver com Codex** preenche um pedido de implementação com o link da issue.
-
-Os cards dos MRs mostram o pipeline do commit atual como uma sequência de indicadores conectados, um por job. Selecione um indicador para abrir a lista por etapa com aquele job destacado. Os detalhes abrem no GitLab quando há um link disponível.
-
-Os cards mostram a miniatura ou as iniciais do autor. Passe o mouse ou use Tab para consultar o nome.
-
-```text
-      ···            Fiscalzinho                 − ×
-       3             Precisa de você
-    Crítico          MR !804 · O último pipeline falhou [Abrir]
+```bash
+sudo apt install ./Fiscalzinho_0.17.8_amd64.deb
 ```
 
-## Executar no Windows
+**macOS:** as builds ainda são prévias. Entre no GitHub para baixar o artefato. Elas usam assinatura ad hoc e a primeira abertura pode pedir confirmação em **Privacidade e Segurança**. Para atualizar, baixe um novo instalador na [lista de execuções do workflow][macos-workflow].
 
-Instale Node.js 22.12+, Rust estável com a toolchain MSVC, Visual Studio Build Tools com **Desenvolvimento para desktop com C++** e o WebView2. [Pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/)
+**Windows e Linux:** o Fiscalzinho verifica novas versões ao abrir e a cada hora. Também é possível verificar manualmente em **Configurações → Sobre → Buscar atualizações**. No Windows, clique em **Atualizar agora**. No Linux, **Baixar pacote .deb** abre a página da versão.
+
+Quem utiliza a v0.14.0 ou anterior precisa instalar uma vez pelo [GitHub Releases][latest].
+
+</details>
+
+## Conectar suas contas
+
+Abra **Configurações → Conexões**, adicione suas contas e escolha o que deseja acompanhar.
+
+| Serviço | Configuração |
+| --- | --- |
+| **GitLab** | URL base da instância e token pessoal com escopo `read_api`. Opcionalmente, limite a consulta por URLs ou IDs de projetos e grupos separados por vírgula. Grupos incluem subgrupos. |
+| **GitHub** | Repositórios no formato `dono/repositório`, separados por vírgula, e token pessoal restrito a esses repositórios, com leitura de **Pull requests**, **Issues**, **Checks** e **Commit statuses**. |
+
+### Suas credenciais ficam no seu computador
+
+Os tokens são armazenados no cofre de credenciais do sistema operacional. Para começar a monitorar, bastam permissões de leitura.
+
+As ações de escrita no GitLab exigem escopo `api` e as permissões correspondentes. No GitHub, as ações de escrita são realizadas pelo navegador, acessível pelo botão de link de cada item.
+
+Em **Configurações → Verificação automática**, personalize a frequência de consulta (padrão de cinco minutos, mínimo de 30 segundos). Em **Configurações → Notificações**, configure separadamente os eventos de pipelines de MRs e pós-merge.
+
+## Experimentar sem conta
+
+Quer conhecer a interface antes de conectar seus repositórios? O Fiscalzinho oferece um modo de demonstração com dados fictícios, sem precisar de um token.
+
+Com Node.js 22.12 ou superior, rode no PowerShell, na pasta do projeto:
 
 ```powershell
 npm ci
-npm run tauri dev
+$env:VITE_USE_MOCK_GITLAB = 'true'
+npm run dev
 ```
 
-Para experimentar com dados fictícios, defina `$env:VITE_USE_MOCK_GITLAB = 'true'` antes de iniciar. Para testar somente a interface de demonstração no navegador, use `npm run dev` com a mesma variável. Execute `npm test` para testar as regras, `npm run build` para compilar o frontend ou `npm run tauri build` para gerar o instalador NSIS no Windows.
+Abra [localhost:1420](http://127.0.0.1:1420) para explorar a interface. Com os pré-requisitos do Tauri instalados, use `npm run tauri dev` com a mesma variável para experimentar a versão desktop.
 
-## Configuração
+<details>
+<summary>Desenvolver e publicar</summary>
 
-Em **Configurações → Conexões**, cadastre uma conexão GitLab por URL base, cada uma com seu token pessoal de escopo `read_api`. Nos campos **Projetos** e **Grupos**, cole as URLs das páginas iniciais ou informe os IDs numéricos. Separe as entradas por vírgulas. Os filtros de grupo incluem os subgrupos. Com os campos vazios, o Fiscalzinho consulta todos os projetos acessíveis naquela instância. Os tokens ficam no cofre de credenciais do sistema.
+### Desenvolvimento
 
-O painel reúne as pendências de todas as conexões e permite filtrar por instância. A configuração de uma única instância continua disponível após atualizar.
+O Fiscalzinho usa **Tauri, React e TypeScript**.
 
-O painel começa em **MRs de outros**, com o filtro **Ready**. Use **Draft** para rascunhos, **Todos** para combinar os dois estados e a busca para localizar itens por título, número, projeto ou pessoa. As abas incluem MRs abertos e issues abertas dentro do escopo monitorado. O contador do widget continua contando as pendências.
+No Windows, instale Rust estável com a toolchain MSVC, Visual Studio Build Tools com **Desenvolvimento para desktop com C++** e WebView2. Consulte os [pré-requisitos do Tauri][tauri] para detalhes por plataforma.
 
-Clique em **Fechar issue** para fechar uma issue no GitLab. O avatar de um revisor associado solicita uma nova revisão ao ser acionado. Essas ações precisam de um token com escopo `api` e da permissão correspondente na instância.
+| Comando | Resultado |
+| --- | --- |
+| `npm ci` | Instala as dependências. |
+| `npm run tauri dev` | Inicia o app desktop em desenvolvimento. |
+| `npm test` | Executa os testes. |
+| `npm run build` | Verifica os tipos e compila o frontend. |
+| `npm run tauri build` | Gera o instalador NSIS no Windows. |
 
-O check ao lado do autor abre a confirmação de merge. Ele é habilitado quando o GitLab permite o merge, os revisores terminaram e não há tarefas, discussões ou pipelines pendentes. O Fiscalzinho revalida o MR e o commit antes de enviar o merge com um token de escopo `api`.
+As regras de pendências ficam em [`src/rules`](src/rules), os clientes dos serviços em [`src/services`](src/services) e a integração com o desktop em [`src-tauri`](src-tauri).
 
-O Fiscalzinho usa as notificações do Windows para mudanças em MRs e issues monitorados e para transições de status dos pipelines. A primeira consulta estabelece a lista de referência. Depois de um merge, o pipeline é procurado pelo commit e pela branch de destino, como `master` ou `main`, mesmo após o MR sair da lista. Acompanhamentos pendentes sobrevivem a reinícios e duram até o primeiro sucesso ou sete dias. Pausar o monitoramento também pausa as notificações.
+### Publicação
 
-Em **Configurações → Verificação automática**, ajuste o intervalo entre consultas em segundos. O padrão é 300 segundos e o mínimo é 30.
+Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`. Faça o commit e envie uma tag no formato `vMAJOR.MINOR.PATCH`.
 
-O botão **Notificações** abre a central de avisos com filtro de não lidos e atalhos para MRs, issues e pipelines. No Windows, clique no aviso ou use **Abrir MR**, **Abrir issue** ou **Abrir pipeline** para abrir o item no navegador.
+O [workflow de publicação](.github/workflows/release.yml) executa os testes e publica os instaladores de Windows e Linux, suas assinaturas e o manifesto de atualização. A tag também dispara as prévias para macOS.
 
-Em **Configurações → Notificações**, escolha quais eventos geram avisos no Windows e na central. Os eventos de pipeline do MR e pós-merge têm controles separados. Os eventos estão ativos por padrão. O botão **Testar notificação** envia um exemplo interativo.
+A publicação usa o secret `TAURI_SIGNING_PRIVATE_KEY` e aceita `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Mantenha uma cópia segura da chave privada para que as instalações existentes continuem validando as próximas versões.
 
-Mudanças no mesmo pipeline atualizam o aviso existente. Falhas de pipeline, revisões que precisam de você e issues vencidas podem aparecer como banners. As demais atualizações ficam na central e no histórico do Windows.
+</details>
 
-Em um job que falhou, **Investigar com Codex** abre uma conversa com o job, a etapa, o pipeline, o MR e a branch e o commit quando o GitLab os fornece. Use **Ver jobs** em avisos de pipeline para inspecionar a execução exata, inclusive após o merge.
+## O Fiscalzinho também pode melhorar com você
 
-Use **Ctrl+Alt+F** para abrir ou recolher o painel. No painel, use **Tab** para chegar à lista, **↑** e **↓** para navegar entre os itens e **Enter** para abrir o item focado no GitLab.
+Encontrou um problema, sentiu falta de alguma coisa ou tem uma ideia para tornar sua rotina de desenvolvimento mais tranquila? [Abra uma issue][issues].
 
-Arraste o canto inferior direito para redimensionar o painel aberto. Ao recolher, o widget retorna à posição em que estava. O tamanho escolhido é mantido enquanto o aplicativo estiver rodando.
+Se o Fiscalzinho facilitou seu trabalho, considere dar uma estrela ao repositório ou apresentá-lo a outro desenvolvedor. Isso ajuda o projeto a chegar a mais pessoas.
 
-Arraste pelas reticências para posicionar o widget. O botão × oculta a janela. Na bandeja é possível exibir o Fiscalzinho, atualizar, pausar por uma hora, abrir as configurações ou sair. Prazo próximo significa até três dias corridos, incluindo hoje.
+<p align="center">
+  <strong>Volte para o código. Deixe o Fiscalzinho de olho nas pendências.</strong>
+</p>
 
-## Código
-
-React apresenta os `ActionItem` calculados pela engine em `src/rules`. O cliente em `src/services/gitlab` pagina a API oficial e converte as respostas para o domínio. O detalhe do MR fornece o pipeline principal e os sinais de mudanças solicitadas ou discussões bloqueantes. Os sinais de revisão disponíveis variam por versão e edição do GitLab. O código em `src-tauri` cuida da bandeja, do cofre, do transporte HTTP e da integração com o navegador padrão.
-
+[windows]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.17.8/Fiscalzinho_0.17.8_x64-setup.exe
+[linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.17.8/Fiscalzinho_0.17.8_amd64.deb
+[latest]: https://github.com/jprodrigues70/fiscalzinho/releases/latest
+[releases]: https://github.com/jprodrigues70/fiscalzinho/releases
+[macos-arm]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47508994833/artifacts/15928460193
+[macos-intel]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47508994833/artifacts/15928426270
+[macos-workflow]: https://github.com/jprodrigues70/fiscalzinho/actions/workflows/macos-preview.yml
+[issues]: https://github.com/jprodrigues70/fiscalzinho/issues
+[tauri]: https://v2.tauri.app/start/prerequisites/
