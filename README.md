@@ -176,8 +176,8 @@ Se o Fiscalzinho facilitou seu trabalho, considere dar uma estrela ao repositór
 [linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.0/Fiscalzinho_0.18.0_amd64.deb
 [latest]: https://github.com/jprodrigues70/fiscalzinho/releases/latest
 [releases]: https://github.com/jprodrigues70/fiscalzinho/releases
-[macos-arm]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47508994833/artifacts/15928460193
-[macos-intel]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47508994833/artifacts/15928426270
+[macos-arm]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47522565999/artifacts/15933774051
+[macos-intel]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47522565999/artifacts/15933014193
 [macos-workflow]: https://github.com/jprodrigues70/fiscalzinho/actions/workflows/macos-preview.yml
 [issues]: https://github.com/jprodrigues70/fiscalzinho/issues
 [tauri]: https://v2.tauri.app/start/prerequisites/
