@@ -26,6 +26,7 @@ export interface ActionItem {
   project: string
   url: string
   reason: string
+  followedLabels?: string[]
   severity: 'attention' | 'critical' | 'neutral'
   waitingSince: string | null
   actionOwner: string
@@ -49,6 +50,7 @@ export interface MergeRequestInfo extends ProjectItemRef {
 }
 
 export interface WorkItem {
+  followedLabels?: string[]
   provider?: 'github'
   id: number
   iid: number

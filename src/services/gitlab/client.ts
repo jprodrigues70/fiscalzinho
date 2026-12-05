@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { matchingLabels } from '../../domain/labels.ts'
 import type { ProjectItemRef, Reviewer, WorkItem, WorkSnapshot } from '../../domain/actions'
 import type { Pipeline } from '../../domain/pipeline'
 import type { GitLabConnection } from '../../storage/settings'
@@ -13,6 +14,7 @@ interface GitLabItem {
   web_url: string
   created_at: string
   updated_at?: string
+  labels?: string[]
   references?: { full?: string }
   author?: { name?: string; username?: string; avatar_url?: string | null } | null
 }
@@ -220,11 +222,21 @@ export class GitLabClient {
     }
   }
 
+  private async getItemsByLabel<T extends GitLabItem>(resource: 'merge_requests' | 'issues') {
+    const labels = this.settings.followedLabels ?? []
+    const items = await Promise.all(labels.map(label => {
+      const filter = /^(none|no[ +]label)$/i.test(label) ? 'Any' : label
+      const query = new URLSearchParams({ state: 'opened', scope: 'all', labels: filter })
+      return this.list<T>('/' + resource + '?' + query)
+    }))
+    return items.flat().filter(item => matchingLabels(item.labels, labels).length > 0)
+  }
+
   async snapshot(): Promise<WorkSnapshot> {
     const user = await this.getCurrentUser()
     const [mergeRequests, issues, groups] = await Promise.allSettled([
-      Promise.all([this.getMergeRequestsForReview(user), this.getMyMergeRequests()]),
-      this.getMyAssignedIssues(user),
+      Promise.all([this.getMergeRequestsForReview(user), this.getMyMergeRequests(), this.getItemsByLabel<GitLabMR>('merge_requests')]),
+      Promise.all([this.getMyAssignedIssues(user), this.getItemsByLabel<GitLabIssue>('issues')]),
       Promise.all(this.settings.groupIds.map(id => this.list<{ id: number }>('/groups/' + id + '/projects?include_subgroups=true&with_shared=false'))),
     ] as const)
     if (groups.status === 'rejected') throw groups.reason
@@ -239,14 +251,16 @@ export class GitLabClient {
       mergeRequests: mergeRequests.status === 'fulfilled'
         ? await this.describeMergeRequests(user, ...mergeRequests.value, inScope) : [],
       issues: issues.status === 'fulfilled'
-        ? issues.value.filter(inScope).map(issue => ({ ...toWorkItem(issue), dueDate: issue.due_date ?? null })) : [],
+        ? [...new Map(issues.value.flat().filter(inScope).map(issue => [issue.id, issue])).values()]
+          .map(issue => ({ ...toWorkItem(issue), dueDate: issue.due_date ?? null,
+            followedLabels: matchingLabels(issue.labels, this.settings.followedLabels) })) : [],
     }
   }
 
-  private async describeMergeRequests(user: User, reviews: GitLabMR[], authored: GitLabMR[], inScope: (item: GitLabItem) => boolean) {
+  private async describeMergeRequests(user: User, reviews: GitLabMR[], authored: GitLabMR[], labeled: GitLabMR[], inScope: (item: GitLabItem) => boolean) {
     const mine = new Set(authored.map(mr => mr.id))
     const reviewIds = new Set(reviews.map(mr => mr.id))
-    const candidates = [...new Map([...reviews, ...authored].filter(inScope).map(mr => [mr.id, mr])).values()]
+    const candidates = [...new Map([...reviews, ...authored, ...labeled].filter(inScope).map(mr => [mr.id, mr])).values()]
     const mergeRequests: WorkSnapshot['mergeRequests'] = []
     for (let i = 0; i < candidates.length; i += 4) {
       const batch = await Promise.all(candidates.slice(i, i + 4).map(async mr => {
@@ -258,7 +272,10 @@ export class GitLabClient {
         const approval = checkReview
           ? await this.get<{ approved_by: { user: User }[] }>(path + '/approvals').catch(() => null)
           : null
+        const followedLabels = matchingLabels(details.labels ?? mr.labels, this.settings.followedLabels)
+        if (!own && !reviewIds.has(mr.id) && !followedLabels.length) return null
         return {
+          followedLabels,
           ...toWorkItem({ ...mr, ...details }), projectId: mr.project_id, draft, isMine: own,
           sourceBranch: details.source_branch ?? mr.source_branch,
           hasConflicts: hasMergeConflicts({ ...mr, ...details }),
@@ -269,14 +286,14 @@ export class GitLabClient {
           reviewCheckFailed: checkReview && !Array.isArray(approval?.approved_by),
           changes: details.detailed_merge_status === 'requested_changes' && own ? 'requested' as const
             : own && details.blocking_discussions_resolved === false ? 'discussions' as const : null,
-          pipelineFailed: own && this.getPipelineStatus(details) === 'failed',
+          pipelineFailed: (own || followedLabels.length > 0) && this.getPipelineStatus(details) === 'failed',
           pipelineStatus: this.getPipelineStatus(details),
           pipelineUrl: details.head_pipeline?.web_url,
           pipelineId: details.head_pipeline?.id,
           pipelineProjectId: details.head_pipeline?.project_id,
         }
       }))
-      mergeRequests.push(...batch)
+      mergeRequests.push(...batch.filter(item => item !== null))
     }
     return mergeRequests
   }

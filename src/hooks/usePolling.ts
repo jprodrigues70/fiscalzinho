@@ -8,7 +8,7 @@ import { combineConnectionActions } from '../rules/connectionActions'
 import { evaluate } from '../rules/evaluate'
 import { GitLabClient } from '../services/gitlab/client'
 import { GitHubClient } from '../services/githubClient'
-import { mockSnapshot } from '../services/gitlab/mock'
+import { demoFollowedLabels, mockSnapshot } from '../services/gitlab/mock'
 import { ActivityMonitor } from '../services/activityMonitor'
 import { emptyConnection, pollingDelay, type Connection, type Settings } from '../storage/settings'
 
@@ -98,7 +98,7 @@ export function usePolling(settings: Settings | null) {
 
   useEffect(() => {
     setBusy(false)
-    const connections: Connection[] = settings?.connections ?? (mock ? [emptyConnection] : [])
+    const connections: Connection[] = settings?.connections ?? (mock ? [{ ...emptyConnection, followedLabels: demoFollowedLabels }] : [])
     const native = isTauri()
     if (paused || !connections.length) {
       if (native) void invoke('set_poll_interval', { seconds: null }).catch(console.error)
@@ -108,7 +108,7 @@ export function usePolling(settings: Settings | null) {
     let fetching = false
     let queued = false
     const clients = connections.map(connection => connection.provider === 'github'
-      ? new GitHubClient(connection.repositories ?? []) : new GitLabClient(connection))
+      ? new GitHubClient(connection.repositories ?? [], undefined, undefined, connection.followedLabels) : new GitLabClient(connection))
 
     async function update() {
       if (!active) return
@@ -120,8 +120,8 @@ export function usePolling(settings: Settings | null) {
       setBusy(true)
       setError('')
       try {
-        const results = await Promise.allSettled(clients.map(async (client): Promise<{ snapshot: WorkSnapshot; actions: ActionItem[] }> => {
-          const snapshot = mock ? mockSnapshot() : await client.snapshot()
+        const results = await Promise.allSettled(clients.map(async (client, index): Promise<{ snapshot: WorkSnapshot; actions: ActionItem[] }> => {
+          const snapshot = mock ? mockSnapshot(connections[index].followedLabels) : await client.snapshot()
           return { snapshot, actions: evaluate(snapshot, new Date(), true) }
         }))
         if (active) {

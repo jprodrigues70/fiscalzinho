@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { matchingLabels } from '../domain/labels.ts'
 import type { Issue, MergeRequest, WorkAuthor, WorkSnapshot } from '../domain/actions'
 import type { Pipeline, PipelineJob } from '../domain/pipeline'
 
@@ -16,6 +17,7 @@ interface GitHubItem {
   created_at: string
   updated_at: string
   user: Account | null
+  labels?: { name: string }[]
 }
 
 interface Pull extends GitHubItem {
@@ -102,11 +104,13 @@ export class GitHubClient {
   private repositories: string[]
   private token?: string
   private get: GitHubRequest
+  private readonly followedLabels: string[]
 
-  constructor(repositories: string[], token?: string, get: GitHubRequest = request) {
+  constructor(repositories: string[], token?: string, get: GitHubRequest = request, followedLabels: string[] = []) {
     this.repositories = repositories
     this.token = token
     this.get = get
+    this.followedLabels = followedLabels
   }
 
   private async page(path: string) {
@@ -154,11 +158,13 @@ export class GitHubClient {
           this.all<RepositoryIssue>(endpoint + '/issues?state=open'),
         ])
         const { id, full_name: project } = repository.data as { id: number; full_name: string }
+        const pullLabels = new Map(foundIssues.filter(item => item.pull_request).map(item => [item.number, item.labels]))
         issues.push(...foundIssues.filter(item => !item.pull_request)
-          .map(issue => ({ ...workItem(issue, project, id), dueDate: null })))
+          .map(issue => ({ ...workItem(issue, project, id), dueDate: null,
+            followedLabels: matchingLabels(issue.labels?.map(label => label.name), this.followedLabels) })))
         for (let start = 0; start < pulls.length; start += 4) {
           mergeRequests.push(...await Promise.all(pulls.slice(start, start + 4)
-            .map(pull => this.pull(pull, endpoint, project, id, user))))
+            .map(pull => this.pull(pull, endpoint, project, id, user, pullLabels.get(pull.number)))))
         }
       } catch (error) {
         throw new Error(name + ' — ' + (error instanceof Error ? error.message : String(error)))
@@ -167,7 +173,7 @@ export class GitHubClient {
     return { username: user.login, issues, mergeRequests }
   }
 
-  private async pull(pull: Pull, endpoint: string, project: string, projectId: number, user: Account): Promise<MergeRequest> {
+  private async pull(pull: Pull, endpoint: string, project: string, projectId: number, user: Account, labels = pull.labels): Promise<MergeRequest> {
     const { sha, ref } = pull.head
     const commit = endpoint + '/commits/' + sha
     const [runs, statuses] = await Promise.all([
@@ -184,6 +190,7 @@ export class GitHubClient {
     return {
       ...workItem(pull, project, projectId),
       sourceBranch: ref,
+      followedLabels: matchingLabels(labels?.map(label => label.name), this.followedLabels),
       draft: pull.draft, isMine: pull.user?.id === user.id,
       needsReview: reviewers.some(reviewer => reviewer.id === user.id),
       reviewers: reviewers.map(reviewer => ({ ...author(reviewer), id: reviewer.id })),

@@ -1,7 +1,14 @@
 import type { WorkSnapshot } from '../../domain/actions'
+import { matchingLabels } from '../../domain/labels.ts'
 import type { Pipeline } from '../../domain/pipeline'
 
-export function mockSnapshot(): WorkSnapshot {
+const reviewLabels = ['prioridade alta']
+const issueLabels = ['segurança']
+export const demoFollowedLabels = [...reviewLabels, ...issueLabels]
+
+export function mockSnapshot(followedLabels: string[] = []): WorkSnapshot {
+  const reviewMatches = matchingLabels(reviewLabels, followedLabels)
+  const issueMatches = matchingLabels(issueLabels, followedLabels)
   const yesterday = new Date(Date.now() - 86_400_000)
   const due = new Date()
   return {
@@ -23,13 +30,19 @@ export function mockSnapshot(): WorkSnapshot {
         sourceBranch: 'feature/rascunho-conciliacao',
         url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/819', createdAt: yesterday.toISOString(),
         isMine: false, draft: true, needsReview: true, changes: null, pipelineFailed: false },
+      ...(reviewMatches.length ? [{ id: 825, iid: 825, projectId: 7, title: 'Conferir regras de exportação', project: 'financeiro/core',
+        author: { name: 'Marina Souza' }, followedLabels: reviewMatches,
+        url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/825', createdAt: yesterday.toISOString(),
+        isMine: false, draft: false, needsReview: false, changes: null, pipelineFailed: false }] : []),
     ],
     issues: [{
       id: 192, iid: 192, projectId: 8, title: 'Revisar o prazo do relatório', project: 'financeiro/ops',
       author: { name: 'Rafa Santos' },
       url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/192', createdAt: yesterday.toISOString(),
       dueDate: [due.getFullYear(), String(due.getMonth() + 1).padStart(2, '0'), String(due.getDate()).padStart(2, '0')].join('-'),
-    }],
+    }, ...(issueMatches.length ? [{ id: 205, iid: 205, projectId: 8, title: 'Investigar diferenças no fechamento', project: 'financeiro/ops',
+      author: { name: 'Marina Souza' }, followedLabels: issueMatches,
+      url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/205', createdAt: yesterday.toISOString(), dueDate: null }] : [])],
   }
 }
 

@@ -74,8 +74,8 @@ Escolha seu sistema e comece a usar o Fiscalzinho.
 
 | Sistema | Download | Instalação |
 | --- | --- | --- |
-| **Windows x64** | [Instalador `.exe` — v0.17.8][windows] | Execute o instalador. |
-| **Debian, Ubuntu e Linux Mint (x86-64)** | [Pacote `.deb` — v0.17.8][linux] | Abra o arquivo no instalador de pacotes. |
+| **Windows x64** | [Instalador `.exe` — v0.18.0][windows] | Execute o instalador. |
+| **Debian, Ubuntu e Linux Mint (x86-64)** | [Pacote `.deb` — v0.18.0][linux] | Abra o arquivo no instalador de pacotes. |
 | **macOS Apple Silicon (arm64)** | [Prévia `.dmg`][macos-arm] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
 | **macOS Intel (x86_64)** | [Prévia `.dmg`][macos-intel] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
 
@@ -87,7 +87,7 @@ Escolha seu sistema e comece a usar o Fiscalzinho.
 **Linux:** as bases de compatibilidade são Debian 12, Ubuntu 22.04 e Linux Mint 21. Se preferir instalar pelo terminal, rode na pasta do download:
 
 ```bash
-sudo apt install ./Fiscalzinho_0.17.8_amd64.deb
+sudo apt install ./Fiscalzinho_0.18.0_amd64.deb
 ```
 
 **macOS:** as builds ainda são prévias. Entre no GitHub para baixar o artefato. Elas usam assinatura ad hoc e a primeira abertura pode pedir confirmação em **Privacidade e Segurança**. Para atualizar, baixe um novo instalador na [lista de execuções do workflow][macos-workflow].
@@ -106,6 +106,8 @@ Abra **Configurações → Conexões**, adicione suas contas e escolha o que des
 | --- | --- |
 | **GitLab** | URL base da instância e token pessoal com escopo `read_api`. Opcionalmente, limite a consulta por URLs ou IDs de projetos e grupos separados por vírgula. Grupos incluem subgrupos. |
 | **GitHub** | Repositórios no formato `dono/repositório`, separados por vírgula, e token pessoal restrito a esses repositórios, com leitura de **Pull requests**, **Issues**, **Checks** e **Commit statuses**. |
+
+Em cada conexão, preencha **Labels para acompanhar** com os nomes separados por vírgulas. Itens abertos com qualquer uma dessas labels ficam sinalizados, mesmo sem sua participação. Abra o menu de três pontos ao lado da busca para filtrar por uma ou mais delas ou para adicionar labels seguidas em cada conexão. Use a engrenagem ao lado da lista para editar ou remover uma label seguida.
 
 ### Suas credenciais ficam no seu computador
 
@@ -150,6 +152,8 @@ As regras de pendências ficam em [`src/rules`](src/rules), os clientes dos serv
 
 ### Publicação
 
+Escreva as mudanças da nova versão em `release-notes/vX.Y.Z.md`, junto do commit da tag. O workflow usa esse texto no GitHub Releases e o Fiscalzinho mostra as notas da versão instalada em **Configurações → Sobre**. Sem um arquivo para a tag, o GitHub gera as notas automaticamente.
+
 Atualize a versão em `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`. Faça o commit e envie uma tag no formato `vMAJOR.MINOR.PATCH`.
 
 O [workflow de publicação](.github/workflows/release.yml) executa os testes e publica os instaladores de Windows e Linux, suas assinaturas e o manifesto de atualização. A tag também dispara as prévias para macOS.
@@ -168,8 +172,8 @@ Se o Fiscalzinho facilitou seu trabalho, considere dar uma estrela ao repositór
   <strong>Volte para o código. Deixe o Fiscalzinho de olho nas pendências.</strong>
 </p>
 
-[windows]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.17.8/Fiscalzinho_0.17.8_x64-setup.exe
-[linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.17.8/Fiscalzinho_0.17.8_amd64.deb
+[windows]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.0/Fiscalzinho_0.18.0_x64-setup.exe
+[linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.0/Fiscalzinho_0.18.0_amd64.deb
 [latest]: https://github.com/jprodrigues70/fiscalzinho/releases/latest
 [releases]: https://github.com/jprodrigues70/fiscalzinho/releases
 [macos-arm]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47508994833/artifacts/15928460193

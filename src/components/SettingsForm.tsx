@@ -9,14 +9,16 @@ import { defaultReviewTemplate } from '../services/codexReview'
 import { GitLabClient } from '../services/gitlab/client'
 import { GitHubClient } from '../services/githubClient'
 import { defaultConflictComment, defaultPollingSeconds, emptyConnection, maxPollingSeconds, minPollingSeconds, normalizeBase, parseGitLabScope,
-  emptyGitHub, githubBase, githubTokenKey, parseRepositories, parsePollingSeconds, saveSettings,
+  emptyGitHub, githubBase, githubTokenKey, parseFollowedLabels, parseRepositories, parsePollingSeconds, saveSettings,
   type Connection, type Settings } from '../storage/settings'
+import { ReleaseNotes } from './ReleaseNotes'
 import { ErrorNotice } from './ErrorNotice'
 import { AppearanceSettings, type AppearancePreview } from './AppearanceSettings'
 import type { Appearance, Scheme } from '../domain/appearance'
 
 function connectionDraft(connection: Connection) {
   return { provider: connection.provider ?? 'gitlab', base: connection.base, name: connection.name ?? '',
+    followedLabels: connection.followedLabels?.join(', ') ?? '',
     repositories: connection.repositories?.join(', ') ?? '',
     projects: connection.projectIds.join(', '), groups: connection.groupIds.join(', '), token: '' }
 }
@@ -84,7 +86,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     notifications: enabledCount + ' de ' + eventIds.length + ' eventos',
     codex: 'Mensagem de revisão',
     comments: 'Mensagem para MRs com conflito',
-    about: 'Versão, projeto no GitHub e atualizações',
+    about: 'Versão, novidades e atualizações',
   }
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [page])
@@ -137,8 +139,9 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
 
     const original = connections.find(item => item.base === editingBase)
     const name = draft.name.trim() || undefined
-    const connection = github ? { ...emptyGitHub, name, repositories: parseRepositories(draft.repositories) }
-      : { ...emptyConnection, base, name, provider: undefined }
+    const followedLabels = parseFollowedLabels(draft.followedLabels)
+    const connection = github ? { ...emptyGitHub, name, followedLabels, repositories: parseRepositories(draft.repositories) }
+      : { ...emptyConnection, base, name, followedLabels, provider: undefined }
     try {
       if (connection.provider === 'github') {
         if (!mock && (token || JSON.stringify(original?.repositories) !== JSON.stringify(connection.repositories)))
@@ -260,6 +263,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
           <button type="button" className="text-button"
             onClick={() => void onOpenLink(PROJECT_URL)}>jprodrigues70/fiscalzinho no GitHub ↗</button>
         </fieldset>
+        <ReleaseNotes key={appVersion} version={appVersion} onOpenLink={onOpenLink} />
         <fieldset>
           <legend>Atualizações</legend>
           {appUpdate.enabled && <button type="button"
@@ -306,6 +310,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
             <strong>{connection.name || (connection.provider === 'github' ? 'GitHub' : 'GitLab')}</strong>
             <span className="hint" title={connection.base}>{connection.base.replace(/^https?:\/\//, '')}</span>
             <span className="hint">{connectionScopeSummary(connection)}</span>
+            {!!connection.followedLabels?.length && <span className="hint">Labels seguidas · {connection.followedLabels.join(", ")}</span>}
           </div>
           <div className="connection-card-actions">
             <button type="button" disabled={busy} aria-label={'Editar ' + connection.base} onClick={() => openConnection(connection)}>Editar</button>
@@ -360,6 +365,11 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
           </p>
           {!mock && <p className="hint">Para fechar issues e pedir novas revisões, use um token com escopo <code>api</code>.</p>}
         </div>}
+        <label>Labels para acompanhar (opcional)
+          <input value={draft.followedLabels} placeholder="prioridade alta, segurança" aria-describedby="followed-labels-help"
+            onChange={event => updateDraft({ followedLabels: event.target.value })} />
+        </label>
+        <p className="hint" id="followed-labels-help">Separe os nomes por vírgulas. Acompanhe itens com qualquer uma dessas labels, mesmo sem participar deles.</p>
       </fieldset>}
       {page === 'comments' && <fieldset disabled={busy}>
         <label>Mensagem para MRs com conflito

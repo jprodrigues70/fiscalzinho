@@ -68,3 +68,28 @@ test('normaliza repositórios do GitHub e rejeita URLs ou caminhos incompletos',
     assert.throws(() => parseRepositories(input))
   }
 })
+
+test('marca issues e PRs de terceiros com labels seguidas sem duplicar PRs', async () => {
+  const marked = [{ name: 'Prioridade alta' }, { name: 'backlog' }]
+  const request = async path => {
+    if (path === '/user') return { data: { id: 10, login: 'dev' } }
+    if (path === base) return { data: { id: 42, full_name: repository } }
+    if (path.startsWith(base + '/pulls?')) return { data: [{ ...pull, requested_reviewers: [] }] }
+    if (path.startsWith(base + '/issues?')) return { data: [
+      { ...pull, pull_request: {}, labels: marked },
+      { ...issue, labels: marked },
+      { ...issue, id: 15, number: 13, labels: [{ name: 'prioridade alta futura' }] },
+    ] }
+    if (path.includes('/check-runs?')) return { data: { check_runs: [] } }
+    if (path.includes('/statuses?')) return { data: [] }
+    throw new Error(path)
+  }
+  const github = new GitHubClient([repository], 'fixture', request, ['prioridade alta'])
+  const snapshot = await github.snapshot()
+  assert.equal(snapshot.mergeRequests[0].isMine, false)
+  assert.equal(snapshot.mergeRequests[0].needsReview, false)
+  const followed = evaluate(snapshot, new Date(), true).filter(item => item.followedLabels?.length)
+  assert.deepEqual(followed.map(item => [item.reference, item.followedLabels]), [
+    ['PR #3', ['Prioridade alta']], ['Issue #12', ['Prioridade alta']],
+  ])
+})

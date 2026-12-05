@@ -148,6 +148,36 @@ async fn github_request(
     Ok(serde_json::json!({ "data": data, "next": next, "etag": etag }))
 }
 
+#[tauri::command]
+async fn release_notes(
+    app: tauri::AppHandle,
+    client: tauri::State<'_, reqwest::Client>,
+) -> Result<Option<String>, String> {
+    let tag = format!("v{}", app.package_info().version);
+    let response = client
+        .get(format!("https://api.github.com/repos/jprodrigues70/fiscalzinho/releases/tags/{tag}"))
+        .header("User-Agent", "Fiscalzinho")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|_| "Falha ao conectar ao GitHub.")?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let release: serde_json::Value = response
+        .error_for_status()
+        .map_err(|_| "Não foi possível consultar as notas no GitHub.")?
+        .json()
+        .await
+        .map_err(|_| "Resposta inválida do GitHub.")?;
+    if release["tag_name"].as_str() != Some(tag.as_str()) {
+        return Err("A versão recebida não corresponde à versão instalada.".into());
+    }
+    Ok(release["body"].as_str().map(str::to_owned))
+}
+
 async fn gitlab_write(request: reqwest::RequestBuilder, base: &str) -> Result<serde_json::Value, String> {
     let response = request.header("PRIVATE-TOKEN", saved_token(base)?).send().await
         .map_err(|_| "Falha ao conectar ao GitLab.")?;
@@ -337,7 +367,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             save_tokens, gitlab_request, gitlab_close_issue, gitlab_request_review, gitlab_create_mr_discussion,
             merge::gitlab_merge_readiness, merge::gitlab_merge, notify_activity, set_poll_interval,
-            sync_webview_scale, github_request, set_tray_count, avatar_gaze
+            sync_webview_scale, github_request, set_tray_count, avatar_gaze, release_notes
         ])
         .setup(move |app| {
             let mut window = app.config().app.windows.iter().find(|window| window.label == "main")

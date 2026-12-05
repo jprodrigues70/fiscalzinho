@@ -10,6 +10,7 @@ export function evaluate(snapshot: WorkSnapshot, now = new Date(), includeOpen =
     items.push({
       id: type + ':' + item.id, type, section, reference, title: item.title, project: item.project,
       url: item.url, reason, waitingSince, mergeRequest, author: item.author, actionOwner: snapshot.username,
+      ...(item.followedLabels?.length && { followedLabels: item.followedLabels }),
       issue: section === 'issues' ? { projectId: item.projectId, iid: item.iid } : undefined,
       ...(item.provider && { provider: item.provider, checks: item.checks }),
       severity: type === 'pipeline_failed' || type === 'issue_overdue' ? 'critical'

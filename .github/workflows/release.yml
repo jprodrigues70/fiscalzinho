@@ -113,6 +113,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: installer-*
@@ -155,6 +159,13 @@ jobs:
             fi
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --draft               --title "Fiscalzinho $RELEASE_TAG" --notes 'Instaladores para Windows x64 e Debian, Ubuntu e Linux Mint (amd64).'
+            notes="release-notes/$RELEASE_TAG.md"
+            if [ -s "$notes" ]; then
+              notes_args=(--notes-file "$notes")
+            else
+              notes_args=(--generate-notes)
+            fi
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Fiscalzinho $RELEASE_TAG" "${notes_args[@]}"
           fi
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -5,6 +5,7 @@ export interface GitLabConnection {
   base: string
   projectIds: number[]
   groupIds: number[]
+  followedLabels?: string[]
 }
 
 export interface GitHubConnection extends GitLabConnection {
@@ -106,6 +107,10 @@ export function parseGitLabScope(input: string, base: string) {
     }
     return path
   }))]
+}
+
+export function parseFollowedLabels(input: string) {
+  return [...new Set(input.split(',').map(label => label.trim()).filter(Boolean))]
 }
 
 export function parseRepositories(input: string) {

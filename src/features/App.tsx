@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { SettingsForm } from '../components/SettingsForm'
+import { LabelFilter } from '../components/LabelFilter'
 import { AuthorAvatar } from '../components/AuthorAvatar'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { NotificationCenter } from '../components/NotificationCenter'
@@ -16,8 +17,8 @@ import { message, mock, usePolling } from '../hooks/usePolling'
 import { useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
 import { conflictCommentBody, GitLabClient } from '../services/gitlab/client'
-import { mockPipeline } from '../services/gitlab/mock'
-import { defaultConflictComment, githubBase, loadSettings } from '../storage/settings'
+import { demoFollowedLabels, mockPipeline } from '../services/gitlab/mock'
+import { defaultConflictComment, emptyConnection, githubBase, loadSettings, saveSettings } from '../storage/settings'
 import { matchesItem, type MrFilter } from './itemFilters'
 import { resizeWindow, type WindowLayout } from './windowLayout'
 import type { AppearancePreview } from '../components/AppearanceSettings'
@@ -47,6 +48,7 @@ export function App() {
   const [section, setSection] = useState<ActionSection>('other_merge_requests')
   const [mrFilter, setMrFilter] = useState<MrFilter>('ready')
   const [query, setQuery] = useState('')
+  const [selectedLabels, setSelectedLabels] = useState<string[]>([])
   const [feedback, setFeedback] = useState('')
   const [mergeCandidate, setMergeCandidate] = useState<{ item: SourcedActionItem; sha: string } | null>(null)
   const [conflictCandidate, setConflictCandidate] = useState<SourcedActionItem | null>(null)
@@ -104,7 +106,21 @@ export function App() {
   const currentSource = connections.some(connection => connection.base === source) ? source : ''
   const scopedItems = items.filter(item => !mergedItems.has(item.id) && (!currentSource || item.sourceBase === currentSource))
   const selected = section
-  const filteredItems = scopedItems.filter(item => matchesItem(item, mrFilter, query))
+  const labelConnections = !settings && mock
+    ? [{ ...emptyConnection, name: 'Demonstração', followedLabels: demoFollowedLabels }] : connections
+  const labelsInScope = labelConnections.filter(connection => !currentSource || connection.base === currentSource)
+    .flatMap(connection => connection.followedLabels ?? [])
+  const labelOptions = [...new Map(labelsInScope.map(label => [label.toLowerCase(), label])).values()]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const activeLabels = labelOptions.filter(label => selectedLabels.includes(label.toLowerCase()))
+  const filteredItems = scopedItems.filter(item => matchesItem(item, mrFilter, query, activeLabels))
+  async function updateFollowedLabels(base: string, followedLabels: string[]) {
+    const next = { ...settings, connections: labelConnections.map(connection => connection.base === base
+      ? { ...connection, followedLabels } : connection) }
+    await saveSettings(next, [])
+    setSettings(next)
+  }
+
   const visibleItems = filteredItems.filter(item => item.section === selected)
   const actionableCount = items.filter(item => item.severity !== 'neutral').length
   const status = paused ? 'Pausado' : !mock && !connections.length ? 'Sem conexão'
@@ -405,8 +421,8 @@ export function App() {
         onBack={() => { setShellError(''); setView(pipelineTarget.back) }} onOpen={url => void open(url)}
         onInvestigate={(pipeline, job) => void investigateJob(pipelineTarget.mrUrl, pipeline, job)} />
       : <>
-        <div className="list-filters">
-          <input type="search" aria-label="Buscar itens" placeholder="Buscar por título, número ou projeto"
+        <div className={labelConnections.length ? "list-filters with-label-filter" : "list-filters"}>
+          <input type="search" aria-label="Buscar itens" placeholder="Buscar título, projeto ou label"
             value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
               if (event.key === 'Escape' && query) {
@@ -420,6 +436,9 @@ export function App() {
             <option value="draft">Draft</option>
             <option value="all">Todos</option>
           </select>}
+          {!!labelConnections.length && <LabelFilter options={labelOptions} selected={activeLabels}
+            connections={labelConnections} source={currentSource} onFollowedLabelsChange={updateFollowedLabels}
+            onChange={labels => setSelectedLabels(labels.map(label => label.toLowerCase()))} />}
         </div>
         {connections.length > 1 && <label className="source-filter">
           Instância
@@ -497,6 +516,9 @@ export function App() {
               </div>}
               {item.mergeRequest?.draft && <span className="draft-label">Draft</span>}
               {item.mergeRequest?.hasConflicts && <span className="draft-label conflict-label">Conflito de merge</span>}
+              {!!item.followedLabels?.length && <div className="followed-labels" aria-label="Labels seguidas">
+                {item.followedLabels.map(label => <span key={label} className="draft-label">{label}</span>)}
+              </div>}
               <p className="item-reason"><i className="dot" /><span>{item.reason}
                 {item.type === 'review_required' && item.waitingSince && (() => {
                   const days = Math.floor((Date.now() - Date.parse(item.waitingSince)) / 86_400_000)

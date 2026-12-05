@@ -170,3 +170,39 @@ it('abre uma discussão com menção somente enquanto o MR estiver aberto e em c
     delete globalThis.window
   }
 })
+
+it('acompanha qualquer label do GitLab dentro do escopo, sem duplicar itens', async () => {
+  const item = { id: 1, iid: 1, project_id: 10, title: 'Item de outra pessoa', labels: ['prioridade alta', 'segurança'] }
+  const paths = []
+  globalThis.window = { __TAURI_INTERNALS__: {
+    async invoke(_command, { path }) {
+      paths.push(path)
+      if (path === '/user') return { data: { id: 42, username: 'dev' } }
+      if (path === '/projects/10/merge_requests/1') return { data: item }
+      const query = new URL('https://gitlab.example.com' + path).searchParams
+      if (!query.has('labels')) return { data: [] }
+      assert.equal(query.get('scope'), 'all')
+      const data = query.get('labels') === 'prioridade alta'
+        ? [item, { ...item, id: 2, project_id: 20 }]
+        : [item, { ...item, id: 3, iid: 3, labels: ['segurança'] }]
+      return { data: path.startsWith('/merge_requests') ? data.filter(mr => mr.id !== 3) : data }
+    },
+  } }
+  try {
+    const client = new GitLabClient({ base: 'https://gitlab.example.com', projectIds: [10], groupIds: [],
+      followedLabels: ['prioridade alta', 'segurança'] })
+    const snapshot = await client.snapshot()
+    assert.deepEqual(snapshot.failures, {})
+    assert.deepEqual(snapshot.mergeRequests.map(mr => mr.id), [1])
+    assert.deepEqual(snapshot.issues.map(issue => issue.id), [1, 3])
+    assert.equal(snapshot.mergeRequests[0].isMine, false)
+    assert.equal(snapshot.mergeRequests[0].needsReview, false)
+    assert.equal(paths.filter(path => path.includes('&labels=')).length, 4)
+    const actions = evaluate(snapshot, new Date(), true)
+    assert.equal(actions.length, 3)
+    assert.ok(actions.every(action => action.severity === 'neutral'))
+    assert.deepEqual(actions[0].followedLabels, item.labels)
+  } finally {
+    delete globalThis.window
+  }
+})
