@@ -12,7 +12,7 @@ export interface GitHubConnection extends GitLabConnection {
   repositories: string[]
 }
 
-export type Connection = GitLabConnection & { provider?: 'github'; repositories?: string[] }
+export type Connection = GitLabConnection & { provider?: 'github'; repositories?: string[]; name?: string }
 export const githubBase = 'https://github.com'
 export const githubTokenKey = 'github:' + githubBase
 export const emptyGitHub: GitHubConnection = { provider: 'github', base: githubBase, repositories: [], projectIds: [], groupIds: [] }

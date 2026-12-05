@@ -16,7 +16,7 @@ import { AppearanceSettings, type AppearancePreview } from './AppearanceSettings
 import type { Appearance, Scheme } from '../domain/appearance'
 
 function connectionDraft(connection: Connection) {
-  return { provider: connection.provider ?? 'gitlab', base: connection.base,
+  return { provider: connection.provider ?? 'gitlab', base: connection.base, name: connection.name ?? '',
     repositories: connection.repositories?.join(', ') ?? '',
     projects: connection.projectIds.join(', '), groups: connection.groupIds.join(', '), token: '' }
 }
@@ -136,8 +136,9 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     if (!mock && !token && base !== editingBase) throw new Error('Informe um token pessoal para ' + base + '.')
 
     const original = connections.find(item => item.base === editingBase)
-    const connection = github ? { ...emptyGitHub, repositories: parseRepositories(draft.repositories) }
-      : { ...emptyConnection, base, provider: undefined }
+    const name = draft.name.trim() || undefined
+    const connection = github ? { ...emptyGitHub, name, repositories: parseRepositories(draft.repositories) }
+      : { ...emptyConnection, base, name, provider: undefined }
     try {
       if (connection.provider === 'github') {
         if (!mock && (token || JSON.stringify(original?.repositories) !== JSON.stringify(connection.repositories)))
@@ -198,7 +199,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || page === 'appearance' || page === 'connections' || page === 'about') return
+    if (busy || page === 'menu' || page === 'appearance' || page === 'connections' || page === 'about') return
     setBusy(true)
     setError('')
     try {
@@ -229,6 +230,8 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     }
   }}>
     <div className="settings-heading">
+      {page === 'menu' && onCancel && <button type="button" className="text-button settings-back"
+        aria-label="Voltar ao painel" onClick={onCancel}>&larr;</button>}
       {page !== 'menu' && <button type="button" disabled={busy} className="text-button settings-back"
         onClick={goBack}>‹ {page === 'connection' ? 'Conexões' : 'Configurações'}</button>}
       <div className="page-heading">
@@ -300,7 +303,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
         </div>
         {connections.length ? <ul className="connection-list">{connections.map(connection => <li className="connection-card" key={connection.base}>
           <div className="connection-card-details">
-            <strong>{connection.provider === 'github' ? 'GitHub' : 'GitLab'}</strong>
+            <strong>{connection.name || (connection.provider === 'github' ? 'GitHub' : 'GitLab')}</strong>
             <span className="hint" title={connection.base}>{connection.base.replace(/^https?:\/\//, '')}</span>
             <span className="hint">{connectionScopeSummary(connection)}</span>
           </div>
@@ -320,6 +323,8 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
         </li>)}</ul> : <p className="hint">Nenhuma conexão salva.</p>}
       </section>}
       {page === 'connection' && <fieldset disabled={busy} aria-label={pageTitle}>
+        <label>Nome da conexão (opcional)<input value={draft.name}
+          onChange={event => updateDraft({ name: event.target.value })} /></label>
         <label>Serviço<select value={draft.provider} onChange={event =>
           updateDraft({ provider: event.target.value === 'github' ? 'github' : 'gitlab', token: '' })}>
           <option value="gitlab">GitLab</option><option value="github">GitHub</option>
@@ -380,7 +385,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     {page === 'connections' && onCancel && <div className="form-actions">
       <button type="button" disabled={busy} onClick={onCancel}>Concluir</button>
     </div>}
-    {page !== 'appearance' && page !== 'connections' && page !== 'about' && <div className="form-actions">
+    {page !== 'menu' && page !== 'appearance' && page !== 'connections' && page !== 'about' && <div className="form-actions">
       {(page === 'connection' || onCancel) && <button type="button" disabled={busy}
         onClick={page === 'connection' ? goBack : onCancel}>Cancelar</button>}
       <button className="primary" disabled={busy}>{busy ? 'Salvando…' : page === 'connection' ? 'Salvar conexão' : 'Salvar configuração'}</button>
