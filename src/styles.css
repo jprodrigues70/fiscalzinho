@@ -284,6 +284,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 .settings-heading h1:focus { outline: none; }
 .settings-back { margin: 5px 0 0 calc(var(--space) - 8px); min-height: 27px; }
 .settings-back + .page-heading { padding-top: 5px; }
+.settings-star-banner { margin-bottom: 10px; }
+.settings-star-banner button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; text-align: left; background: var(--warning-soft); }
+.settings-star-banner button > span:first-child { color: var(--warning); font-size: 1.3rem; }
 .settings-menu { display: grid; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
 .settings-menu .settings-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 11px; text-align: left; justify-items: start; min-height: 64px; padding: 10px 13px; border: 0; border-radius: 0; background: transparent; }
 .settings-menu .settings-row + .settings-row { border-top: 1px solid var(--line); }

@@ -34,6 +34,7 @@ const sections = [
   { id: 'codex', title: 'Codex', icon: '‹›' },
   { id: 'about', title: 'Sobre', icon: 'ⓘ' },
 ] as const
+const starPromptKey = 'fiscalzinho:github-star-prompt'
 const eventIds = notificationGroups.flatMap(group => group.events.map(event => event.id))
 
 function connectionScopeSummary(connection: Connection) {
@@ -72,6 +73,7 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notificationTest, setNotificationTest] = useState('')
+  const [showStarPrompt, setShowStarPrompt] = useState(false)
   const [appVersion, setAppVersion] = useState(buildVersion)
   const draftBase = draft.provider === 'github' ? githubBase : draft.base.trim().replace(/\/+$/, '')
   const pageTitle = page === 'menu' ? 'Configurações' : page === 'connection'
@@ -99,6 +101,21 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
     }).catch(console.debug)
     return () => { active = false }
   }, [page])
+
+  useEffect(() => {
+    const today = new Date().toDateString()
+    const lastShown = localStorage.getItem(starPromptKey)
+    if (lastShown === 'clicked' || lastShown === today) return
+
+    localStorage.setItem(starPromptKey, today)
+    setShowStarPrompt(true)
+  }, [])
+
+  function openStarPage() {
+    localStorage.setItem(starPromptKey, 'clicked')
+    setShowStarPrompt(false)
+    void onOpenLink(PROJECT_URL)
+  }
 
   function toggleNotification(event: NotificationEvent) {
     setNotificationEvents(previous => ({ ...previous, [event]: !notificationEnabled(previous, event) }))
@@ -243,6 +260,12 @@ export function SettingsForm({ settings, onSave, onCancel, appearance, systemSch
       </div>
     </div>
     <div className="content settings-content" key={page}>
+      {showStarPrompt && <div className="settings-star-banner">
+        <button type="button" onClick={openStarPage}>
+          <span aria-hidden="true">★</span>
+          <span>Tá gostando? Então clique aqui e dê ao Fiscalzinho uma estrela no GitHub.</span>
+        </button>
+      </div>}
       {page === 'menu' && <nav className="settings-menu" aria-label="Seções de configuração">
         {sections.map(section => <button type="button" key={section.id} className="settings-row" disabled={busy}
           onClick={() => setPage(section.id)}>

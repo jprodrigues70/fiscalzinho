@@ -14,7 +14,7 @@ import { InlinePipeline, type LoadPipeline } from '../components/InlinePipeline'
 import type { ActionItem, ActionSection, ProjectItemRef, Reviewer, SourcedActionItem } from '../domain/actions'
 import type { Pipeline, PipelineJob, PipelineReference } from '../domain/pipeline'
 import { message, mock, usePolling } from '../hooks/usePolling'
-import { useAppUpdate } from '../hooks/useAppUpdate'
+import { PROJECT_URL, useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
 import { conflictCommentBody, GitLabClient } from '../services/gitlab/client'
 import { demoFollowedLabels, mockPipeline } from '../services/gitlab/mock'
@@ -570,6 +570,13 @@ export function App() {
             </div>}
         </section>
         <footer className={'panel-footer ' + tone}>
+          <button type="button" className="icon" title="Deixe um feedback" aria-label="Deixe um feedback"
+            onClick={() => void open(PROJECT_URL + '/issues/new')}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 15a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 8h8m-8 4h5" />
+            </svg>
+          </button>
           <span className="footer-caption"><i className="dot" />{busy ? 'Atualizando…' : updatedAt ? 'Atualizado às ' + updatedAt : 'Aguardando atualização'}</span>
           <button type="button" className="notices-toggle" onClick={() => setView('notifications')}>
             Notificações{unreadNotices > 0 && <span>{unreadNotices}</span>}
