@@ -206,3 +206,32 @@ it('acompanha qualquer label do GitLab dentro do escopo, sem duplicar itens', as
     delete globalThis.window
   }
 })
+
+it('busca o menor prazo de uma issue aberta mesmo quando o vínculo não traz a data', async () => {
+  const calls = []
+  globalThis.window = { __TAURI_INTERNALS__: {
+    async invoke(_command, { path }) {
+      calls.push(path)
+      if (path.startsWith('/projects/10/merge_requests/2/related_issues?')) {
+        return { data: [
+          { state: 'closed', project_id: 10, iid: 1, due_date: '2026-12-01' },
+          { state: 'opened', project_id: 10, iid: 3, due_date: '2026-12-12', web_url: 'https://gitlab.example.com/team/one/-/issues/3' },
+          { state: 'opened', project_id: 20, iid: 4 },
+        ] }
+      }
+      if (path === '/projects/20/issues/4') {
+        return { data: { state: 'opened', iid: 4, due_date: '2026-12-08', web_url: 'https://gitlab.example.com/team/two/-/issues/4' } }
+      }
+      assert.fail(path)
+    },
+  } }
+  try {
+    const client = new GitLabClient({ base: 'https://gitlab.example.com', projectIds: [10], groupIds: [] })
+    assert.deepEqual(await client.getRelatedIssueDeadline({ projectId: 10, iid: 2 }), {
+      iid: 4, dueDate: '2026-12-08', url: 'https://gitlab.example.com/team/two/-/issues/4',
+    })
+    assert.equal(calls.length, 2)
+  } finally {
+    delete globalThis.window
+  }
+})

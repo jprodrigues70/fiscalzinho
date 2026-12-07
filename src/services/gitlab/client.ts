@@ -60,7 +60,7 @@ interface GitLabJob {
   allow_failure: boolean
   downstream_pipeline?: { web_url?: string } | null
 }
-interface GitLabIssue extends GitLabItem { due_date?: string | null }
+interface GitLabIssue extends GitLabItem { due_date?: string | null; state?: string }
 interface ApiPage<T> { data: T; nextPage: number | null }
 
 function hasMergeConflicts(mr: GitLabMR) {
@@ -136,6 +136,30 @@ export class GitLabClient {
       return this.list<GitLabIssue>('/issues?state=opened&scope=all&assignee_id=' + user.id)
     }
   }
+  async getRelatedIssueDeadline({ projectId, iid }: ProjectItemRef) {
+    const path = '/projects/' + projectId + '/merge_requests/' + iid
+    const issues = await this.list<GitLabIssue>(path + '/related_issues').catch(error => {
+      if (String(error) !== 'GitLab retornou HTTP 404.') throw error
+      return this.list<GitLabIssue>(path + '/closes_issues')
+    })
+    let deadline: { iid: number; url: string; dueDate: string } | null = null
+    for (const issue of issues) {
+      if (issue.state !== 'opened' || !issue.project_id || !issue.iid) continue
+      const detail = issue.due_date !== undefined ? issue
+        : await this.get<GitLabIssue>('/projects/' + issue.project_id + '/issues/' + issue.iid)
+          .catch(error => {
+            if (!['GitLab retornou HTTP 403.', 'GitLab retornou HTTP 404.'].includes(String(error))) throw error
+            return null
+          })
+      const dueDate = detail?.due_date
+      if (detail?.state === 'opened' && detail.web_url && dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate)
+        && (!deadline || dueDate < deadline.dueDate)) {
+        deadline = { iid: detail.iid, url: detail.web_url, dueDate }
+      }
+    }
+    return deadline
+  }
+
   getPipelineStatus(mr: GitLabMR) { return mr.head_pipeline?.status ?? null }
 
   async getMergeOutcome({ projectId, iid }: ProjectItemRef) {
