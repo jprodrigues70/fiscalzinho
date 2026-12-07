@@ -74,8 +74,8 @@ Escolha seu sistema e comece a usar o Fiscalzinho.
 
 | Sistema | Download | Instalação |
 | --- | --- | --- |
-| **Windows x64** | [Instalador `.exe` — v0.18.1][windows] | Execute o instalador. |
-| **Debian, Ubuntu e Linux Mint (x86-64)** | [Pacote `.deb` — v0.18.1][linux] | Abra o arquivo no instalador de pacotes. |
+| **Windows x64** | [Instalador `.exe` — v0.18.2][windows] | Execute o instalador. |
+| **Debian, Ubuntu e Linux Mint (x86-64)** | [Pacote `.deb` — v0.18.2][linux] | Abra o arquivo no instalador de pacotes. |
 | **macOS Apple Silicon (arm64)** | [Prévia `.dmg`][macos-arm] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
 | **macOS Intel (x86_64)** | [Prévia `.dmg`][macos-intel] | Extraia o ZIP, abra o `.dmg` e arraste o app para **Aplicativos**. |
 
@@ -87,7 +87,7 @@ Escolha seu sistema e comece a usar o Fiscalzinho.
 **Linux:** as bases de compatibilidade são Debian 12, Ubuntu 22.04 e Linux Mint 21. Se preferir instalar pelo terminal, rode na pasta do download:
 
 ```bash
-sudo apt install ./Fiscalzinho_0.18.1_amd64.deb
+sudo apt install ./Fiscalzinho_0.18.2_amd64.deb
 ```
 
 **macOS:** as builds ainda são prévias. Entre no GitHub para baixar o artefato. Elas usam assinatura ad hoc e a primeira abertura pode pedir confirmação em **Privacidade e Segurança**. Para atualizar, baixe um novo instalador na [lista de execuções do workflow][macos-workflow].
@@ -172,8 +172,8 @@ Se o Fiscalzinho facilitou seu trabalho, considere dar uma estrela ao repositór
   <strong>Volte para o código. Deixe o Fiscalzinho de olho nas pendências.</strong>
 </p>
 
-[windows]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.1/Fiscalzinho_0.18.1_x64-setup.exe
-[linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.1/Fiscalzinho_0.18.1_amd64.deb
+[windows]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.2/Fiscalzinho_0.18.2_x64-setup.exe
+[linux]: https://github.com/jprodrigues70/fiscalzinho/releases/download/v0.18.2/Fiscalzinho_0.18.2_amd64.deb
 [latest]: https://github.com/jprodrigues70/fiscalzinho/releases/latest
 [releases]: https://github.com/jprodrigues70/fiscalzinho/releases
 [macos-arm]: https://github.com/jprodrigues70/fiscalzinho/actions/runs/47522565999/artifacts/15933774051

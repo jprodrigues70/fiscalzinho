@@ -136,6 +136,12 @@ export class GitLabClient {
       return this.list<GitLabIssue>('/issues?state=opened&scope=all&assignee_id=' + user.id)
     }
   }
+  async countRelatedMergeRequests({ projectId, iid }: ProjectItemRef) {
+    const path = '/projects/' + projectId + '/issues/' + iid + '/related_merge_requests'
+    const mergeRequests = await this.list<GitLabMR>(path)
+    return mergeRequests.length
+  }
+
   async getRelatedIssueDeadline({ projectId, iid }: ProjectItemRef) {
     const path = '/projects/' + projectId + '/merge_requests/' + iid
     const issues = await this.list<GitLabIssue>(path + '/related_issues').catch(error => {

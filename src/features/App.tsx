@@ -12,13 +12,14 @@ import { MergeButton, type LoadMergeReadiness } from '../components/MergeButton'
 import { PipelinePanel, PipelineTrack } from '../components/PipelinePanel'
 import { InlinePipeline, type LoadPipeline } from '../components/InlinePipeline'
 import { RelatedIssueDeadline, type LoadRelatedIssueDeadline } from '../components/RelatedIssueDeadline'
+import { RelatedMergeRequestCount, type LoadRelatedMergeRequestCount } from '../components/RelatedMergeRequestCount'
 import type { ActionItem, ActionSection, ProjectItemRef, Reviewer, SourcedActionItem } from '../domain/actions'
 import type { Pipeline, PipelineJob, PipelineReference } from '../domain/pipeline'
 import { message, mock, usePolling } from '../hooks/usePolling'
 import { PROJECT_URL, useAppUpdate } from '../hooks/useAppUpdate'
 import { codexIssueLink, codexJobLink, codexReviewLink } from '../services/codexReview'
 import { conflictCommentBody, GitLabClient } from '../services/gitlab/client'
-import { demoFollowedLabels, mockPipeline, mockSnapshot } from '../services/gitlab/mock'
+import { demoFollowedLabels, demoIssueByMergeRequest, mockPipeline, mockSnapshot } from '../services/gitlab/mock'
 import { defaultConflictComment, emptyConnection, githubBase, loadSettings, saveSettings } from '../storage/settings'
 import { matchesItem, type MrFilter } from './itemFilters'
 import { resizeWindow, type WindowLayout } from './windowLayout'
@@ -90,7 +91,7 @@ export function App() {
       return request
     }
   }, [last, settings])
-  const deadlineLanes = useMemo(() => [Promise.resolve(), Promise.resolve()], [])
+  const relatedItemLanes = useMemo(() => [Promise.resolve(), Promise.resolve()], [])
   const loadRelatedIssueDeadline = useMemo<LoadRelatedIssueDeadline>(() => {
     const clients = new Map(settings?.connections.map(connection => [connection.base, new GitLabClient(connection)]))
     const requests = new Map<string, ReturnType<LoadRelatedIssueDeadline>>()
@@ -100,17 +101,37 @@ export function App() {
       const existing = requests.get(key)
       if (existing) return existing
       const lane = nextLane
-      nextLane = (nextLane + 1) % deadlineLanes.length
-      const request = deadlineLanes[lane].then(async () => {
+      nextLane = (nextLane + 1) % relatedItemLanes.length
+      const request = relatedItemLanes[lane].then(async () => {
         if (!mock) return await clients.get(base)?.getRelatedIssueDeadline(target) ?? null
-        const issue = target.iid === 812 ? mockSnapshot().issues.find(issue => issue.iid === 210) : undefined
+        const issueId = demoIssueByMergeRequest.get(target.iid)
+        const issue = issueId === undefined ? undefined : mockSnapshot().issues.find(issue => issue.iid === issueId)
         return issue?.dueDate ? { iid: issue.iid, url: issue.url, dueDate: issue.dueDate } : null
       }).catch(() => null)
-      deadlineLanes[lane] = request.then(() => {})
+      relatedItemLanes[lane] = request.then(() => {})
       requests.set(key, request)
       return request
     }
-  }, [deadlineLanes, last, settings])
+  }, [relatedItemLanes, last, settings])
+  const loadRelatedMergeRequestCount = useMemo<LoadRelatedMergeRequestCount>(() => {
+    const clients = new Map(settings?.connections.map(connection => [connection.base, new GitLabClient(connection)]))
+    const requests = new Map<string, Promise<number>>()
+    let nextLane = 0
+    return (base, target) => {
+      const key = JSON.stringify([base, target.projectId, target.iid])
+      const existing = requests.get(key)
+      if (existing) return existing
+      const lane = nextLane
+      nextLane = (nextLane + 1) % relatedItemLanes.length
+      const request = relatedItemLanes[lane].then(async () => {
+        if (mock) return [...demoIssueByMergeRequest.values()].filter(iid => iid === target.iid).length
+        return await clients.get(base)?.countRelatedMergeRequests(target) ?? 0
+      }).catch(() => 0)
+      relatedItemLanes[lane] = request.then(() => {})
+      requests.set(key, request)
+      return request
+    }
+  }, [relatedItemLanes, last, settings])
   const loadMergeReadiness = useMemo<LoadMergeReadiness>(() => {
     const requests = new Map<string, Promise<string | null>>()
     const clients = new Map(settings?.connections.map(connection => [connection.base, new GitLabClient(connection)]))
@@ -584,6 +605,8 @@ export function App() {
                   setPipelineTarget({ base: item.sourceBase, mr: item.mergeRequest!, mrUrl: item.url, pipeline, job, back: 'panel' })
                   setView('pipeline')
                 }} />}
+                {item.provider !== 'github' && item.issue && <RelatedMergeRequestCount base={item.sourceBase}
+                  target={item.issue} load={loadRelatedMergeRequestCount} />}
               </div>
             </li>)}</ul>
             : !error && <div className="empty-state">

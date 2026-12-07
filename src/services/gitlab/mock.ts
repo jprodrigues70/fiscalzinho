@@ -6,6 +6,8 @@ const reviewLabels = ['prioridade alta']
 const issueLabels = ['segurança']
 export const demoFollowedLabels = [...reviewLabels, ...issueLabels]
 
+export const demoIssueByMergeRequest = new Map([[812, 210], [831, 192]])
+
 export function mockSnapshot(followedLabels: string[] = []): WorkSnapshot {
   const reviewMatches = matchingLabels(reviewLabels, followedLabels)
   const issueMatches = matchingLabels(issueLabels, followedLabels)
@@ -26,6 +28,10 @@ export function mockSnapshot(followedLabels: string[] = []): WorkSnapshot {
         reviewers: [{ id: 11, name: 'Marina Souza' }],
         url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/804', createdAt: yesterday.toISOString(),
         isMine: true, draft: false, needsReview: false, changes: null, pipelineFailed: true },
+      { id: 831, iid: 831, projectId: 8, title: 'Padronizar o log de auditoria', project: 'financeiro/ops',
+        sourceBranch: 'feat/log-de-auditoria', author: { name: 'Rafa Santos' },
+        url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/831', createdAt: yesterday.toISOString(),
+        isMine: false, draft: false, needsReview: true, changes: null, pipelineFailed: false },
       { id: 819, iid: 819, projectId: 7, title: 'Rascunho de conciliação', project: 'financeiro/core',
         sourceBranch: 'feature/rascunho-conciliacao',
         url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/819', createdAt: yesterday.toISOString(),
@@ -39,6 +45,11 @@ export function mockSnapshot(followedLabels: string[] = []): WorkSnapshot {
       id: 192, iid: 192, projectId: 8, title: 'Revisar o prazo do relatório', project: 'financeiro/ops',
       author: { name: 'Rafa Santos' },
       url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/192', createdAt: yesterday.toISOString(),
+      dueDate: [due.getFullYear(), String(due.getMonth() + 1).padStart(2, '0'), String(due.getDate()).padStart(2, '0')].join('-'),
+    }, {
+      id: 210, iid: 210, projectId: 7, title: 'Revisar classificação fiscal dos produtos', project: 'financeiro/core',
+      author: { name: 'Marina Souza' }, url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/210',
+      createdAt: yesterday.toISOString(),
       dueDate: [due.getFullYear(), String(due.getMonth() + 1).padStart(2, '0'), String(due.getDate()).padStart(2, '0')].join('-'),
     }, ...(issueMatches.length ? [{ id: 205, iid: 205, projectId: 8, title: 'Investigar diferenças no fechamento', project: 'financeiro/ops',
       author: { name: 'Marina Souza' }, followedLabels: issueMatches,
