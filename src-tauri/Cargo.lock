@@ -1088,7 +1088,7 @@ checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
 name = "fiscalzinho"
-version = "0.18.2"
+version = "0.18.3"
 dependencies = [
  "keyring",
  "reqwest 0.12.28",
@@ -3016,7 +3016,7 @@ dependencies = [
 
 [[package]]
 name = "png"
-version = "0.18.2"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
 dependencies = [
